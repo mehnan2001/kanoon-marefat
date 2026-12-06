@@ -1,0 +1,252 @@
+"""Small, versionable template settings; no arbitrary markup or page builder."""
+from copy import deepcopy
+from urllib.parse import urlsplit
+import re
+
+from django.core.validators import URLValidator
+from django.core.exceptions import ValidationError
+from django.templatetags.static import static
+from django.core.files.storage import default_storage
+from rest_framework import serializers
+
+
+MENU = [
+    ('home', 'صفحهٔ اصلی', '/'), ('news', 'اخبار', '/news/'),
+    ('programs', 'برنامه‌ها', '/programs/'), ('class', 'کلاس‌ها', '/programs/?kind=class'),
+    ('camp', 'اردوها', '/programs/?kind=camp'), ('gallery', 'گالری تصاویر', '/gallery/'),
+    ('about', 'درباره ما', '/#about'), ('contact', 'تماس با ما', '/#contact'),
+]
+HOME = [
+    ('hero', 'به کانون معرفت خوش آمدید'), ('prayer', 'اوقات شرعی اصفهان'),
+    ('quick', 'دسترسی سریع'), ('news', 'اخبار و اطلاعیه‌ها'),
+    ('programs', 'برنامه‌ها و رویدادهای پیش‌رو'), ('gallery', 'گالری تصاویر'),
+    ('about', 'معرفی کانون معرفت'),
+]
+HOME_DESCRIPTIONS = {
+    'hero': 'پایگاهی برای فرهنگ، ایمان و همدلی\nدر کنار مسجدالمهدی و همراه اهالی محله',
+    'news': 'آخرین اخبار، اطلاعیه‌ها و گزارش فعالیت‌های کانون معرفت',
+    'programs': 'همراهی در برنامه‌های فرهنگی و مذهبی کانون',
+    'gallery': 'تصاویری از برنامه‌ها و لحظه‌های همراهی کانون',
+    'about': 'کانون معرفت، یک مرکز فرهنگی مذهبی وابسته به مسجدالمهدی است؛ فضایی برای همراهی اهالی محله و مشارکت در برنامه‌های فرهنگی، مذهبی و اجتماعی.',
+}
+HERO_BUTTONS = {
+    'primary': {'title': 'مشاهده برنامه‌ها', 'url': '/programs/'},
+    'secondary': {'title': 'آشنایی با کانون', 'url': '/#about'},
+}
+
+
+def defaults():
+    return {
+        'header': {
+            'title': 'کانون معرفت', 'subtitle': 'وابسته به مسجدالمهدی',
+            'menu': [dict(id=key, title=title, url=url, enabled=True, system=True) for key, title, url in MENU],
+            'button': {'title': '', 'url': '', 'enabled': False},
+        },
+        'footer': {
+            'description': 'کانون فرهنگی مذهبی معرفت\nدر کنار مسجدالمهدی و همراه اهالی محله.',
+            'columns': [
+                {'id': 'community', 'title': 'همراه کانون', 'enabled': True, 'links': [
+                    {'id': 'classes', 'title': 'کلاس‌ها و دوره‌ها', 'url': '/programs/?kind=class', 'enabled': True},
+                    {'id': 'camps', 'title': 'اردوهای کانون', 'url': '/programs/?kind=camp', 'enabled': True},
+                    {'id': 'news', 'title': 'خبرهای کانون', 'url': '/news/', 'enabled': True}]},
+                {'id': 'account', 'title': 'ثبت‌نام و حساب', 'enabled': True, 'links': [
+                    {'id': 'track', 'title': 'پیگیری ثبت‌نام', 'url': '/track/', 'enabled': True},
+                    {'id': 'account', 'title': 'ثبت‌نام‌های من', 'url': '/account/', 'enabled': True},
+                    {'id': 'login', 'title': 'ورود به حساب', 'url': '/login/', 'enabled': True}]},
+            ],
+            'contact_title': 'ارتباط با ما',
+            'address': 'اصفهان، خیابان قائمیه، کوچه ۱۲۷، مسجدالمهدی (عج)',
+            'phone': '۰۹۱۳۳۸۹۹۸۶۵', 'phone_url': 'tel:+989133899865', 'email': '', 'socials': [],
+            'copyright': 'تمام حقوق این سایت متعلق به کانون معرفت است.',
+        },
+        'homepage': [dict(id=key, title=title, enabled=True, **({'buttons': deepcopy(HERO_BUTTONS)} if key == 'hero' else {}), **({'description': HOME_DESCRIPTIONS[key]} if key in HOME_DESCRIPTIONS else {}), **({'count': 4 if key == 'gallery' else 2} if key in {'news', 'programs', 'gallery'} else {})) for key, title in HOME],
+    }
+
+
+def template_settings(instance=None):
+    result = defaults()
+    if instance:
+        for key in result:
+            saved = getattr(instance, key)
+            if saved is not None:
+                result[key] = deepcopy(saved)
+        for section in result['homepage']:
+            if section['id'] in HOME_DESCRIPTIONS:
+                section.setdefault('description', HOME_DESCRIPTIONS[section['id']])
+            if section['id'] == 'hero':
+                section.setdefault('buttons', deepcopy(HERO_BUTTONS))
+    result['header_logo'] = instance.header_logo.url if instance and instance.header_logo else static('frontend/brand.svg')
+    result['footer_logo'] = instance.footer_logo.url if instance and instance.footer_logo else static('frontend/brand.svg')
+    hero = next((section for section in result['homepage'] if section['id'] == 'hero'), {})
+    result['default_hero_image'] = static('frontend/mosque-hero.webp')
+    result['hero_image'] = default_storage.url(hero['image']) if hero.get('image') else result['default_hero_image']
+    return result
+
+
+def safe_url(value, contact=False):
+    if not isinstance(value, str) or len(value) > 500 or re.search(r'[\s\\<>"\x00-\x1f\x7f]', value):
+        raise serializers.ValidationError('نشانی لینک معتبر نیست.')
+    if value.startswith('/') and not value.startswith('//'):
+        return value
+    if contact and re.fullmatch(r'tel:\+?[0-9]{3,20}', value):
+        return value
+    try:
+        URLValidator(schemes=['https', 'http'])(value)
+        parts = urlsplit(value)
+        if parts.username or parts.password:
+            raise ValidationError('credentials')
+    except (ValidationError, ValueError):
+        raise serializers.ValidationError('فقط لینک داخلی یا نشانی http و https مجاز است.')
+    return value
+
+
+class StrictSerializer(serializers.Serializer):
+    def to_internal_value(self, data):
+        if not isinstance(data, dict) or set(data) - set(self.fields):
+            raise serializers.ValidationError('ساختار تنظیمات معتبر نیست.')
+        return super().to_internal_value(data)
+
+
+class LinkSerializer(StrictSerializer):
+    id = serializers.RegexField(r'^[a-z][a-z0-9_-]{0,63}$')
+    title = serializers.CharField(max_length=80)
+    url = serializers.CharField(max_length=500)
+    enabled = serializers.BooleanField()
+
+    def validate_url(self, value):
+        return safe_url(value)
+
+
+class MenuSerializer(LinkSerializer):
+    system = serializers.BooleanField()
+
+
+def unique_ids(items):
+    if len({item['id'] for item in items}) != len(items):
+        raise serializers.ValidationError('شناسه‌ها نباید تکراری باشند.')
+    return items
+
+
+class ButtonSerializer(StrictSerializer):
+    title = serializers.CharField(max_length=60, allow_blank=True)
+    url = serializers.CharField(max_length=500, allow_blank=True)
+    enabled = serializers.BooleanField()
+
+    def validate(self, data):
+        if data['url']:
+            safe_url(data['url'])
+        if data['enabled'] and (not data['title'] or not data['url']):
+            raise serializers.ValidationError('عنوان و لینک دکمه فعال الزامی است.')
+        return data
+
+
+class HeaderSerializer(StrictSerializer):
+    title = serializers.CharField(max_length=80)
+    subtitle = serializers.CharField(max_length=120, allow_blank=True)
+    menu = MenuSerializer(many=True, max_length=14)
+    button = ButtonSerializer()
+
+    def validate(self, data):
+        texts = [data['title'], data['subtitle'], data['button']['title']]
+        texts.extend(item['title'] for item in data['menu'])
+        if any('<' in text or '>' in text for text in texts):
+            raise serializers.ValidationError('در متن هدر از کد HTML استفاده نکنید.')
+        return data
+
+    def validate_menu(self, items):
+        unique_ids(items)
+        system_ids = {key for key, *_ in MENU}
+        if {item['id'] for item in items if item['system']} != system_ids:
+            raise serializers.ValidationError('آیتم‌های سیستمی قابل حذف نیستند؛ آن‌ها را غیرفعال کنید.')
+        if any(item['id'] in system_ids and not item['system'] for item in items):
+            raise serializers.ValidationError('شناسه سیستمی برای آیتم سفارشی مجاز نیست.')
+        return items
+
+
+class ColumnSerializer(StrictSerializer):
+    id = serializers.RegexField(r'^[a-z][a-z0-9_-]{0,63}$')
+    title = serializers.CharField(max_length=80)
+    enabled = serializers.BooleanField()
+    links = LinkSerializer(many=True, max_length=8)
+
+    def validate_links(self, items):
+        return unique_ids(items)
+
+
+class FooterSerializer(StrictSerializer):
+    description = serializers.CharField(max_length=800, allow_blank=True)
+    columns = ColumnSerializer(many=True, max_length=4)
+    contact_title = serializers.CharField(max_length=80)
+    address = serializers.CharField(max_length=400, allow_blank=True)
+    phone = serializers.CharField(max_length=40, allow_blank=True)
+    phone_url = serializers.CharField(max_length=30, allow_blank=True)
+    email = serializers.EmailField(allow_blank=True)
+    socials = LinkSerializer(many=True, max_length=6)
+    copyright = serializers.CharField(max_length=200, allow_blank=True)
+
+    def validate_columns(self, items):
+        return unique_ids(items)
+
+    def validate_socials(self, items):
+        return unique_ids(items)
+
+    def validate_phone_url(self, value):
+        if value:
+            safe_url(value, contact=True)
+            if not value.startswith('tel:'):
+                raise serializers.ValidationError('لینک تماس باید با tel: شروع شود.')
+        return value
+
+
+class HeroButtonSerializer(StrictSerializer):
+    title = serializers.CharField(max_length=60)
+    url = serializers.CharField(max_length=500)
+
+    def validate_title(self, value):
+        if '<' in value or '>' in value:
+            raise serializers.ValidationError('متن دکمه معتبر نیست.')
+        return value
+
+    def validate_url(self, value):
+        return safe_url(value)
+
+
+class HeroButtonsSerializer(StrictSerializer):
+    primary = HeroButtonSerializer()
+    secondary = HeroButtonSerializer()
+
+
+class HomeSectionSerializer(StrictSerializer):
+    id = serializers.ChoiceField(choices=[key for key, _ in HOME])
+    title = serializers.CharField(max_length=100)
+    enabled = serializers.BooleanField()
+    count = serializers.IntegerField(min_value=1, max_value=8, required=False)
+    description = serializers.CharField(max_length=400, allow_blank=True, required=False)
+    image = serializers.RegexField(r'^appearance/hero/[a-f0-9]{32}\.(jpg|jpeg|png|webp)$', required=False)
+    buttons = HeroButtonsSerializer(required=False)
+
+    def validate(self, data):
+        if 'image' in data and data['id'] != 'hero':
+            raise serializers.ValidationError('تصویر بنر فقط برای بخش اصلی مجاز است.')
+        if 'buttons' in data and data['id'] != 'hero':
+            raise serializers.ValidationError('دکمه‌های بنر فقط برای بخش اصلی مجاز هستند.')
+        if 'description' in data and (data['id'] not in HOME_DESCRIPTIONS or '<' in data['description'] or '>' in data['description']):
+            raise serializers.ValidationError('توضیح بخش معتبر نیست.')
+        if data['id'] in {'news', 'programs', 'gallery'}:
+            if 'count' not in data:
+                raise serializers.ValidationError('تعداد نمایش را مشخص کنید.')
+        elif 'count' in data:
+            raise serializers.ValidationError('این بخش تنظیم تعداد ندارد.')
+        return data
+
+
+class HomepageSerializer(serializers.ListSerializer):
+    child = HomeSectionSerializer()
+    def validate(self, items):
+        unique_ids(items)
+        if {item['id'] for item in items} != {key for key, _ in HOME}:
+            raise serializers.ValidationError('تمام بخش‌های موجود باید در تنظیمات باشند؛ برای پنهان کردن، آن‌ها را غیرفعال کنید.')
+        return items
+
+
+SECTION_SERIALIZERS = {'header': HeaderSerializer, 'footer': FooterSerializer, 'homepage': HomepageSerializer}

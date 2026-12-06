@@ -1,0 +1,91 @@
+from datetime import timedelta
+from unittest.mock import patch
+
+from django.core import management
+from django.test import TestCase, TransactionTestCase
+from django.utils import timezone
+from rest_framework.exceptions import ValidationError
+
+from programs.models import Program
+from registrations.expiration import expire_registration
+from registrations.models import Registration
+from payments.services import ensure_payable
+from payments.models import Payment
+
+
+class TwoStepExpirationTests(TestCase):
+    def setUp(self):
+        self.program = Program.objects.create(
+            title='Two step', description='test', status='published',
+            registration_open=True, price=100, capacity=2,
+            requires_initial_approval=True,
+        )
+        self.now = timezone.now()
+
+    def registration(self, state, **extra):
+        return Registration.objects.create(
+            program=self.program, full_name='Person', phone='09123456789',
+            amount=100, status=Registration.Status.AWAITING_PAYMENT,
+            review_state=state, **extra,
+        )
+
+    def test_initial_expiry_cancels_and_releases_capacity(self):
+        row = self.registration('awaiting_initial_approval',
+                                initial_approval_deadline=self.now - timedelta(seconds=1))
+        self.assertTrue(expire_registration(row.pk, now=self.now))
+        row.refresh_from_db()
+        self.assertEqual(row.status, Registration.Status.CANCELLED)
+        self.assertEqual(row.review_state, 'expired_initial')
+        self.assertEqual(self.program.registrations.exclude(status='cancelled').count(), 0)
+
+    def test_payment_expiry_cancels_only_without_a_submitted_receipt(self):
+        row = self.registration('awaiting_receipt',
+                                initial_approved_at=self.now - timedelta(hours=25),
+                                payment_deadline=self.now - timedelta(seconds=1))
+        self.assertTrue(expire_registration(row.pk, now=self.now))
+        row.refresh_from_db()
+        self.assertEqual(row.review_state, 'expired_payment')
+
+    def test_pending_receipt_is_not_expired(self):
+        row = self.registration('awaiting_review',
+                                payment_deadline=self.now - timedelta(seconds=1))
+        Payment.objects.create(registration=row, amount=100, status=Payment.Status.PENDING)
+        self.assertFalse(expire_registration(row.pk, now=self.now))
+        row.refresh_from_db()
+        self.assertEqual(row.status, Registration.Status.AWAITING_PAYMENT)
+
+    def test_payment_is_blocked_before_initial_approval(self):
+        row = self.registration('awaiting_initial_approval')
+        with self.assertRaises(ValidationError):
+            ensure_payable(row)
+
+    def test_legacy_paid_registration_keeps_existing_payment_policy(self):
+        self.program.requires_initial_approval = False
+        self.program.save(update_fields=['requires_initial_approval'])
+        row = self.registration('')
+        ensure_payable(row)
+
+    @patch('registrations.expiration.timezone.now')
+    def test_command_is_safe_to_run_repeatedly(self, mocked_now):
+        mocked_now.return_value = self.now
+        self.registration('awaiting_initial_approval',
+                          initial_approval_deadline=self.now - timedelta(seconds=1))
+        management.call_command('expire_pending_registrations', verbosity=0)
+        management.call_command('expire_pending_registrations', verbosity=0)
+        self.assertEqual(Registration.objects.filter(review_state='expired_initial').count(), 1)
+
+
+class TwoStepExpirationConcurrencyTests(TransactionTestCase):
+    reset_sequences = True
+
+    def test_expiration_is_idempotent_under_repeated_workers(self):
+        now = timezone.now()
+        program = Program.objects.create(title='Race', description='test', status='published',
+                                         registration_open=True, price=100,
+                                         requires_initial_approval=True)
+        row = Registration.objects.create(program=program, full_name='Person', phone='09123456789',
+                                          amount=100, status='awaiting_payment',
+                                          review_state='awaiting_receipt',
+                                          payment_deadline=now - timedelta(seconds=1))
+        self.assertTrue(expire_registration(row.pk, now=now))
+        self.assertFalse(expire_registration(row.pk, now=now))

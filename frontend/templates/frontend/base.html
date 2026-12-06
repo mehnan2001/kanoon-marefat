@@ -1,0 +1,41 @@
+{% load static %}
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123C4A">
+  <meta name="description" content="کانون فرهنگی مذهبی معرفت، وابسته به مسجدالمهدی؛ اخبار، اطلاعیه‌ها و برنامه‌های کانون را دنبال کنید.">
+  <title>مسجدالمهدی قائمیه</title>
+  <link rel="icon" type="image/svg+xml" href="{% static 'frontend/brand.svg' %}">
+  <link rel="preload" as="image" href="{{ appearance.hero_image }}">
+  <link rel="preload" href="{% static 'frontend/fonts/Vazirmatn.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{% static 'frontend/styles.css' %}">
+  <link rel="stylesheet" href="{% static 'frontend/reference-theme.css' %}">
+  <link rel="stylesheet" href="{% static 'frontend/form-renderer.css' %}">
+  <link rel="stylesheet" href="{% static 'frontend/persian-picker.css' %}">
+  <script type="module" src="{% static 'frontend/persian-picker.js' %}"></script>
+  <script type="module" src="{% static 'frontend/app.js' %}"></script>
+</head>
+<body>
+  <a href="#main" class="skip-link">رفتن به محتوای اصلی</a>
+  <div class="topline"><div class="container">به جمع کانون معرفت خوش آمدید <span>کانون فرهنگی مذهبی معرفت · وابسته به مسجدالمهدی</span></div></div>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="{{ appearance.header.title }}، صفحه اصلی" data-template-region="header-brand"><img src="{{ appearance.header_logo }}" width="43" height="43" alt=""><span>{{ appearance.header.title }}<small>{{ appearance.header.subtitle }}</small></span></a>
+      <nav aria-label="منوی اصلی" id="main-nav">
+        {% for item in appearance.header.menu %}{% if item.enabled %}<a href="{{ item.url }}" data-template-item="{{ item.id }}"{% if item.system %} data-nav="{{ item.id }}"{% endif %}>{{ item.title }}</a>{% endif %}{% endfor %}
+        {% if appearance.header.button.enabled %}<a class="button button-gold button-small" href="{{ appearance.header.button.url }}" data-template-item="header-button">{{ appearance.header.button.title }}</a>{% endif %}
+      </nav>
+      <div class="header-actions"><a class="tracking-link" href="/track/">پیگیری ثبت‌نام</a><div id="auth-nav"><a href="/login/" class="button button-small">ورود / عضویت <span aria-hidden="true">↗</span></a></div><button class="menu-toggle icon-button" id="menu-toggle" aria-controls="main-nav" aria-expanded="false" aria-label="باز کردن منو">☰</button></div>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">{% block content %}<div class="container loading-state" role="status"><span class="spinner"></span> در حال آماده‌سازی…</div>{% endblock %}</main>
+  {% include 'frontend/footer.html' %}
+  {{ appearance.homepage|json_script:'homepage-settings' }}
+  {{ appearance.hero_image|json_script:'homepage-hero-image' }}
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <noscript><div class="noscript">برای مشاهدهٔ برنامه‌ها و استفاده از فرم ثبت‌نام، جاوااسکریپت مرورگر را فعال کنید.</div></noscript>
+</body>
+</html>

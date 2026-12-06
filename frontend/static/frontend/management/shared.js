@@ -1,0 +1,147 @@
+import { reviewStatus } from '../registration-review.js';
+import { displayDateTime, parseDateTime } from '../persian-date.js';
+import { api, token, sameOriginURL } from "../api.js";
+import { e, fa, money, date, icon, statusBadge, toast } from "../ui.js";
+export { api, e, fa, money, date, icon, statusBadge, toast };
+export const go = (path, replace = false) => {
+  history[replace ? "replaceState" : "pushState"]({}, "", path);
+  window.dispatchEvent(new Event("managementroute"));
+};
+export const inputDate = displayDateTime;
+export const isoDate = parseDateTime;
+export function badge(status) {
+  const labels = {
+    awaiting_initial_approval: "در انتظار تأیید اولیه",
+    awaiting_receipt: "در انتظار پرداخت",
+    awaiting_review: "در انتظار بررسی رسید",
+    needs_correction: "نیازمند اصلاح",
+    expired_initial: "منقضی؛ بدون تأیید اولیه",
+    expired_payment: "منقضی؛ بدون رسید",
+    confirmed: "تأیید نهایی",
+    cancelled: "لغوشده",
+    rejected: "ردشده",
+    draft: "پیش‌نویس",
+    published: "منتشرشده",
+    archived: "بایگانی",
+  };
+  return labels[status]
+    ? `<span class="status-badge state-${e(status)}">${labels[status]}</span>`
+    : statusBadge(status);
+}
+export function pageTitle(title, subtitle = "", actions = "") {
+  return `<div class="management-page-heading"><div><h1>${e(title)}</h1>${subtitle ? `<p>${e(subtitle)}</p>` : ""}</div><div class="inline-actions">${actions}</div></div>`;
+}
+export const emptyRow = (columns, text = "موردی برای نمایش وجود ندارد.") =>
+  `<tr><td colspan="${columns}" class="table-empty">${icon("file")}<p>${e(text)}</p></td></tr>`;
+export const table = (headers, rows, caption = "فهرست اطلاعات") =>
+  `<div class="management-table-wrap"><table class="management-table"><caption class="sr-only">${e(caption)}</caption><thead><tr>${headers.map((h) => `<th scope="col">${e(h)}</th>`).join("")}</tr></thead><tbody>${rows || emptyRow(headers.length)}</tbody></table></div>`;
+export function pager(data) {
+  if (!data.next && !data.previous) return "";
+  const link = (value, label) => {
+    const url = new URL(location.href);
+    url.searchParams.set(
+      "page",
+      new URL(value, location.origin).searchParams.get("page") || "1",
+    );
+    return `<a href="${e(url.pathname + url.search)}" class="button button-outline button-small">${label}</a>`;
+  };
+  return `<div class="management-pagination">${data.previous ? link(data.previous, "صفحهٔ قبل") : ""}<span>${fa(data.count)} مورد</span>${data.next ? link(data.next, "صفحهٔ بعد") : ""}</div>`;
+}
+export function filterBar({ placeholder = "جستجو…", filters = [] } = {}) {
+  const q = new URLSearchParams(location.search);
+  return `<form class="management-filters" id="management-filter"><div class="filter-search">${icon("search")}<input name="search" value="${e(q.get("search") || "")}" placeholder="${e(placeholder)}" aria-label="جستجو"></div>${filters.map((filter) => `<select name="${e(filter.name)}" aria-label="${e(filter.label)}"><option value="">${e(filter.label)}</option>${filter.options.map(([value, label]) => `<option value="${e(value)}" ${q.get(filter.name) === String(value) ? "selected" : ""}>${e(label)}</option>`).join("")}</select>`).join("")}<button type="submit" class="button button-small">اعمال فیلتر</button>${q.size ? `<a href="${e(location.pathname)}" class="filter-reset">حذف فیلترها</a>` : ""}</form>`;
+}
+export function bindFilters(root) {
+  root
+    .querySelector("#management-filter")
+    ?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const q = new URLSearchParams();
+      for (const [key, value] of new FormData(event.target))
+        if (value.trim()) q.set(key, value.trim());
+      go(location.pathname + (q.size ? "?" + q : ""));
+    });
+}
+export function confirmAction(
+  title,
+  message,
+  { label = "تأیید", danger = false } = {},
+) {
+  return new Promise((resolve) => {
+    const dialog = document.querySelector("#confirm-dialog");
+    dialog.querySelector("#confirm-title").textContent = title;
+    dialog.querySelector("#confirm-message").textContent = message;
+    const button = dialog.querySelector("#confirm-submit");
+    button.textContent = label;
+    button.classList.toggle("button-danger", danger);
+    dialog.returnValue = "";
+    dialog.addEventListener(
+      "close",
+      () => resolve(dialog.returnValue === "confirm"),
+      { once: true },
+    );
+    dialog.showModal();
+  });
+}
+export async function allPrograms() {
+  let url = "programs/",
+    items = [];
+  while (url) {
+    const data = await api(url);
+    items.push(...data.results);
+    url = data.next;
+  }
+  return items;
+}
+export const paymentStateBadge=state=>{
+  const labels={free:'رایگان',awaiting_receipt:'در انتظار رسید',pending:'در انتظار بررسی رسید',approved:'پرداخت تأییدشده',rejected:'رسید ردشده'};
+  return `<span class="status-badge payment-state-${e(state)}">${labels[state] || '—'}</span>`;
+};
+export function registrationRows(registrations,options=null) {
+  if(!options) return registrations.map(r=>`<tr><td><a class="table-title" href="/admin/registrations/${r.id}/">${e(r.participant_identity?.name || r.tracking_code)}</a>${r.participant_identity?.mobile ? `<small dir="ltr">${e(r.participant_identity.mobile)}</small>` : ''}</td><td>${e(r.program_title)}</td><td>${badge(reviewStatus(r))}</td><td>${date(r.created_at)}</td><td><a class="table-link" href="/admin/registrations/${r.id}/">جزئیات ←</a></td></tr>`).join('');
+  const {identityFields=[],showProgram=true}=options;
+  const labels={name:'نام شرکت‌کننده',mobile:'موبایل',national_id:'کد ملی'};
+  return registrations.map(r=>{
+    const identity=r.participant_identity || {};
+    const back=location.pathname+location.search;
+    const detail=`/admin/registrations/${r.id}/?return=${encodeURIComponent(back)}`;
+    return `<tr><td data-label="کد پیگیری"><a class="table-title participant-code" dir="ltr" href="${e(detail)}">${e(r.tracking_code)}</a>${showProgram ? `<small>${e(r.program_title)}</small>` : ''}</td>${identityFields.map(key=>`<td data-label="${labels[key]}" ${key!=='name' ? 'dir="ltr"' : ''}>${e(identity[key] || '—')}</td>`).join('')}<td data-label="تاریخ ثبت‌نام">${date(r.created_at)}</td><td data-label="گروه">${({women:'خانم‌ها',men:'آقایان'})[r.registration_group] || '—'}</td><td data-label="وضعیت ثبت‌نام">${badge(reviewStatus(r))}</td><td data-label="وضعیت پرداخت">${paymentStateBadge(r.payment_state)}</td><td data-label="عملیات"><a class="table-link" href="${e(detail)}">جزئیات و پاسخ‌ها ←</a></td></tr>`;
+  }).join('');
+}
+export function paymentRows(payments) {
+  return payments
+    .map(
+      (p) =>
+        `<tr><td><a href="/admin/payments/${p.id}/" class="table-title">${e(p.full_name)}</a><small>${e(p.program_title)}</small></td><td>${money(p.amount)}</td><td>${p.method === "card" ? "کارت‌به‌کارت" : "آنلاین"}</td><td>${badge(p.status)}</td><td>${date(p.created_at)}</td><td><a class="table-link" href="/admin/payments/${p.id}/">${p.status === "pending" ? "بررسی رسید" : "مشاهده"} ←</a></td></tr>`,
+    )
+    .join("");
+}
+export async function privatePreview(url) {
+  const headers = {};
+
+  const response = await fetch(sameOriginURL(url), {
+    headers,
+    credentials: "same-origin",
+  });
+  if (!response.ok) throw new Error("دریافت تصویر رسید ممکن نشد.");
+  const blob = await response.blob();
+  const src = URL.createObjectURL(blob);
+  return { src, mime: blob.type, cleanup: () => URL.revokeObjectURL(src) };
+}
+export function bindDownloads(root, download) {
+  root.querySelectorAll("[data-download]").forEach((button) =>
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        await download(
+          button.dataset.download,
+          button.dataset.filename || "attachment",
+        );
+      } catch (error) {
+        toast(error.message);
+      } finally {
+        button.disabled = false;
+      }
+    }),
+  );
+}

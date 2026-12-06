@@ -1,0 +1,26 @@
+{% load static %}
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#073f32">
+  <meta name="robots" content="noindex,nofollow">
+  <title>مدیریت کانون معرفت</title>
+  <link rel="icon" href="{% static 'frontend/brand.svg' %}" type="image/svg+xml">
+  <link rel="preload" href="{% static 'frontend/fonts/Vazirmatn.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{% static 'frontend/styles.css' %}">
+  <link rel="stylesheet" href="{% static 'frontend/management/management.css' %}">
+  <link rel="stylesheet" href="{% static 'frontend/form-renderer.css' %}">
+  <link rel="stylesheet" href="{% static 'frontend/persian-picker.css' %}">
+  <script type="module" src="{% static 'frontend/persian-picker.js' %}"></script>
+  <script type="module" src="{% static 'frontend/management/app.js' %}"></script>
+</head>
+<body class="management-body">
+  <a href="#management-main" class="skip-link">رفتن به محتوای مدیریت</a>
+  <div id="management-root"><main id="management-main" tabindex="-1"><div class="loading-state" role="status"><span class="spinner"></span> در حال آماده‌سازی پنل مدیریت…</div></main></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <dialog id="confirm-dialog" class="management-dialog" aria-labelledby="confirm-title"><form method="dialog"><div class="dialog-icon">!</div><h2 id="confirm-title"></h2><p id="confirm-message"></p><div class="dialog-actions"><button value="cancel" class="button button-outline">انصراف</button><button value="confirm" id="confirm-submit" class="button">تأیید</button></div></form></dialog>
+  <noscript><div class="noscript">برای استفاده از پنل مدیریت، جاوااسکریپت مرورگر را فعال کنید.</div> <a href="/admin/appearance/homepage/order/">????? ??????? ???? ???? ???? ???????????</a></noscript>
+</body>
+</html>

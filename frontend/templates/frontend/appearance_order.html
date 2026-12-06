@@ -1,0 +1,6 @@
+{% load static %}
+<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ترتیب بخش‌های صفحه اصلی</title><link rel="stylesheet" href="{% static 'frontend/styles.css' %}"><link rel="stylesheet" href="{% static 'frontend/management/management.css' %}"></head>
+<body class="management-body"><main class="container section"><section class="management-card"><h1>ترتیب بخش‌های صفحه اصلی</h1><p>شماره نمایش هر بخش را مشخص کنید. این صفحه بدون جاوااسکریپت نیز کار می‌کند.</p>
+{% if error %}<p role="alert" class="notice notice-warning">{{ error }}</p>{% endif %}
+{% if request.GET.saved %}<p role="status" class="notice">ترتیب بخش‌ها ذخیره شد.</p>{% endif %}
+<form method="post">{% csrf_token %}{% for section in sections %}<div class="form-field spaced"><label for="order-{{ section.id }}">{{ section.title }}</label><input id="order-{{ section.id }}" name="{{ section.id }}" type="number" min="1" max="7" required value="{{ forloop.counter }}"></div>{% endfor %}<button class="button spaced" type="submit">ذخیره ترتیب</button></form><p><a href="/admin/appearance/homepage/">بازگشت به مدیریت ظاهر سایت</a> · <a href="/">مشاهده سایت</a></p></section></main></body></html>

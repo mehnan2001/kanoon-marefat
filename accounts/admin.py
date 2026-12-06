@@ -12,8 +12,8 @@ class CustomUserAdmin(UserAdmin):
     model = CustomUser
     list_display = ('username', 'email', 'age', 'is_staff')
     fieldsets = UserAdmin.fieldsets + (
-        (None, {'fields': ()}),
+        ('اطلاعات تکمیلی', {'fields': ('age', 'father_name', 'phone_number', 'personal_code', 'father_phone_number')}),
     )
     add_fieldsets = UserAdmin.add_fieldsets + (
-        (None, {'fields': ('age', )}),
+        ('اطلاعات تکمیلی', {'fields': ('email', 'first_name', 'last_name', 'phone_number', 'age')}),
     )
