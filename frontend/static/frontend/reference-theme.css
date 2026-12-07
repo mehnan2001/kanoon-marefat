@@ -143,16 +143,16 @@ body { background:var(--paper); line-height:1.9; }
   .brand>img { width:37px; height:37px; }
   .brand small { font-size:8px; }
   #main-nav { top:72px; background:var(--navy); padding:20px; border-bottom:1px solid var(--gold); }
-  #main-nav.open { display:flex; flex-wrap:wrap; gap:16px 22px; }
-  #main-nav a { font-size:13px; min-height:30px; }
-  .menu-toggle { display:block; }
+  #main-nav.open { display:flex; flex-wrap:wrap; gap:8px 18px; }
+  #main-nav a { font-size:13px; min-height:44px; display:inline-flex; align-items:center; padding:8px 2px; }
+  .menu-toggle { display:grid; place-items:center; flex:0 0 42px; min-width:42px; min-height:42px; }
   .mosque-hero-inner { min-height:370px; }
   .mosque-hero h1 { font-size:33px; }
   .mosque-hero-copy>p { font-size:12px; }
   .mosque-hero-actions { flex-wrap:wrap; gap:10px; }
   .mosque-hero-actions .button { font-size:12px; padding:8px 12px; }
-  .prayer-grid { display:flex; overflow-x:auto; gap:10px; padding:22px 12px 14px; scroll-snap-type:x proximity; }
-  .prayer-card { flex:0 0 112px; scroll-snap-align:center; }
+  .prayer-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; padding:20px 10px 12px; }
+  .prayer-card { min-width:0; padding:14px 4px 10px; }
   .prayer-card>span:not(.prayer-icon):not(.next-prayer-label) { font-size:12px; }
   .prayer-card strong { font-size:24px; }
   .prayer-error { flex:1 0 100%; }
@@ -169,7 +169,8 @@ body { background:var(--paper); line-height:1.9; }
   .mosque-about h2 { font-size:21px; }
 }
 @media(max-width:480px) {
-  .header-actions { gap:5px; }
+  .header-inner { gap:6px; }
+  .header-actions { gap:5px; min-width:0; }
   .header-actions .inline-actions { gap:4px; }
   #auth-nav .button { max-width:88px; font-size:10px; padding-inline:8px; }
   .brand { gap:5px; }
@@ -180,8 +181,9 @@ body { background:var(--paper); line-height:1.9; }
   .mosque-hero-copy { width:100%; padding:235px 0 27px; }
   .mosque-hero h1 { font-size:32px; line-height:1.5; }
   .mosque-hero-copy>p { font-size:13px; margin-bottom:16px; }
-  .mosque-hero-actions { flex-wrap:nowrap; }
-  .mosque-hero-actions .button { flex:1; font-size:11px; }
+  .mosque-hero-actions { flex-wrap:nowrap; gap:8px; }
+  .mosque-hero-actions .button { flex:1 1 0; min-width:0; font-size:11px; padding-inline:8px; gap:5px; }
+  .mosque-hero-actions .button svg { width:16px; height:16px; flex:0 0 auto; }
   .reference-section { padding:22px 0; }
   .reference-heading { margin-bottom:17px; }
   .reference-heading>div { gap:10px; }
@@ -199,6 +201,21 @@ body { background:var(--paper); line-height:1.9; }
   .site-gallery { gap:10px; }
   .site-gallery figcaption { font-size:11px; padding:6px 8px; }
   .page-heading h1 { font-size:27px; }
+}
+@media(max-width:360px) {
+  .container { width:calc(100% - 28px); }
+  .brand>span { font-size:15px; }
+  .brand small { display:none; }
+  #auth-nav .button { max-width:76px; }
+  .mosque-hero-inner { min-height:500px; }
+  .mosque-hero-copy { padding-top:220px; }
+  .mosque-hero h1 { font-size:29px; }
+  .mosque-hero-copy>p { font-size:12px; }
+  .mosque-hero-actions { flex-direction:column; align-items:stretch; }
+  .mosque-hero-actions .button { width:100%; min-height:44px; font-size:12px; }
+  .prayer-grid { grid-template-columns:repeat(2,minmax(0,1fr)); padding-inline:8px; }
+  .prayer-card strong { font-size:21px; }
+  .quick-grid>a { min-height:92px; }
 }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms!important; transition-duration:.01ms!important; scroll-behavior:auto!important; } }
 .event-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:26px; }
@@ -438,3 +455,965 @@ body { background:var(--paper); line-height:1.9; }
 .ownership-view{text-align:center}.ownership-view .form-field{text-align:start}.ownership-view>p{margin:12px auto 24px;max-width:420px}.tracking-main #tracking-mobile{min-height:60px;font-size:1.35rem;letter-spacing:.05em;text-align:center}.tracking-main #otp-code{height:66px;font-size:1.8rem;letter-spacing:.22em;text-align:center}.tracking-main #otp-code::placeholder{font-size:1.1rem;letter-spacing:.05em}.tracking-main .otp-destination{font-size:1.25rem;font-weight:700;letter-spacing:.12em;color:#123c4a;margin-top:-10px}.otp-tools{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;margin-top:22px}.otp-tools .text-link{border:0;background:none;font:inherit;font-size:.9rem;padding:6px;cursor:pointer}.otp-tools .text-link:disabled{color:#78847e;cursor:default}.tracking-main #otp-countdown{text-align:center;margin:18px 0 0;font-size:.94rem;color:#75561e;font-variant-numeric:tabular-nums}.tracking-main #otp-back{margin:22px auto 0}
 .creation-payment{margin-top:24px;padding:22px;background:#f8f6f1;border:1px solid #e6dcc6;border-radius:16px;text-align:start}.creation-payment .price{margin:16px 0;font-size:1.8rem;color:#064b45}.creation-bank{background:linear-gradient(130deg,#123c4a,#064b45);border-radius:14px;padding:22px;color:white}.creation-bank>span{font-size:.88rem;color:#dfebdf}.creation-bank>strong{display:block;font-size:clamp(1.15rem,4vw,1.55rem);letter-spacing:.06em;margin-top:12px;white-space:nowrap}.tracking-main .creation-bank p{color:#e0e9e6;font-size:.9rem}.creation-bank .button{background:#fff;color:#064b45;border-color:#fff}.tracking-main .creation-payment .hint{font-size:.9rem;margin-bottom:0}.register-another{border-top:1px solid #e6e5dc;margin-top:24px;padding-top:18px;text-align:start}.register-another p{font-size:.87rem!important;color:#647572;line-height:1.9}.register-another .button{font-size:.88rem!important;width:100%;white-space:normal;text-align:center;margin-top:10px}.registration-status-page .outcome-card{padding:30px}.registration-status-page .payment-action{box-shadow:0 12px 32px #123c4a09}.registration-status-page .payment-action-heading .price{font-size:1.75rem}.registration-status-page .tracking-reference{font-size:.95rem}
 @media(max-width:600px){.otp-tools{justify-content:center;gap:12px}.creation-payment{padding:18px}.creation-bank{padding:18px}.registration-status-page .outcome-card{padding:22px;flex-direction:column}.registration-status-page .outcome-card h2{font-size:1.35rem}.registration-status-page .payment-action-heading .price{font-size:1.55rem}}
+
+/* Internal public pages: keep narrow layouts inside their cards. */
+.article-body table,
+.article-body pre,
+.article-body code {
+  max-width: 100%;
+}
+.article-body table {
+  display: block;
+  overflow-x: auto;
+}
+.article-body pre {
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.article-body img,
+.article-cover,
+.article-gallery img,
+.gallery-lightbox img {
+  max-width: 100%;
+}
+.creation-bank > strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.payment-card .card-holder {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.wizard-actions .button,
+.form-footer .button {
+  min-width: 0;
+  white-space: normal;
+  text-align: center;
+}
+
+@media(max-width:600px) {
+  .catalog-filters { gap:10px; padding:14px; }
+  .catalog-filters .form-field { min-width:0; }
+  .catalog-card .card-bottom { align-items:stretch; }
+  .catalog-card .card-action { flex:1 1 100%; }
+  .registration-form-heading { align-items:flex-start; }
+  .registration-form-heading h2 { font-size:20px; }
+  .registration-form-heading .price { white-space:nowrap; }
+  .form-footer { align-items:stretch; }
+  .form-footer .button { width:100%; }
+  .wizard-actions { justify-content:stretch; }
+  .wizard-actions .button { flex:1 1 140px; }
+  .payment-card .card-holder { justify-content:flex-start; }
+  .article-body { font-size:14px; line-height:2.25; }
+  .article-body blockquote { padding-inline:14px; }
+  .gallery-lightbox { width:calc(100vw - 20px); max-width:none; max-height:calc(100vh - 20px); }
+  .gallery-lightbox figure { min-width:0; }
+  .gallery-lightbox img { max-height:65vh; }
+}
+
+@media(max-width:360px) {
+  .catalog-filters { grid-template-columns:1fr; }
+  .catalog-filters .catalog-search,
+  .catalog-filters .catalog-filter-button { grid-column:auto; }
+  .registration-form-panel,
+  .program-detail .program-description { padding:18px; }
+  .tracking-main #tracking-code { font-size:1.25rem; letter-spacing:.08em; }
+  .tracking-main #otp-code { font-size:1.45rem; letter-spacing:.14em; }
+  .payment-card { padding:15px; }
+  .bank-card-number { font-size:21px; letter-spacing:2px; }
+  .creation-bank { padding:15px; }
+  .creation-bank > strong { font-size:1.05rem; letter-spacing:.03em; }
+}
+
+/* Homepage mobile polish only. */
+@media (max-width: 600px) {
+  .site-header .header-inner {
+    min-height: 76px;
+    gap: 10px;
+  }
+  .site-header .brand {
+    gap: 8px;
+    min-width: 0;
+  }
+  .site-header .brand > img {
+    width: 40px;
+    height: 40px;
+  }
+  .site-header .brand > span {
+    font-size: 18px;
+    line-height: 1.45;
+    white-space: nowrap;
+  }
+  .site-header .brand small {
+    font-size: 9px;
+  }
+  .site-header .header-actions {
+    flex-shrink: 0;
+  }
+  .site-header .menu-toggle {
+    min-width: 42px;
+    min-height: 42px;
+  }
+  .mosque-hero h1 {
+    font-size: clamp(33px, 8.5vw, 40px);
+    line-height: 1.6;
+    text-shadow: 0 2px 10px #092b31cc;
+  }
+  .mosque-hero h1 span {
+    white-space: nowrap;
+  }
+  .mosque-hero-copy > p {
+    font-size: 14px;
+    line-height: 2.05;
+    text-shadow: 0 1px 7px #092b31dd;
+  }
+  .mosque-hero-eyebrow {
+    font-size: 12px;
+    line-height: 1.8;
+    white-space: nowrap;
+  }
+  .hero-image-caption {
+    display: none;
+  }
+  .prayer-card {
+    padding-block: 16px 12px;
+  }
+  .prayer-card > span:not(.prayer-icon):not(.next-prayer-label) {
+    font-size: 13px;
+  }
+  .prayer-card strong {
+    font-size: 26px;
+  }
+  .home-page .news-card {
+    padding-bottom: 22px;
+  }
+  .home-page .news-card .news-visual {
+    height: 195px;
+  }
+  .home-page .news-card .news-date {
+    margin-top: 17px;
+    margin-bottom: 8px;
+  }
+  .home-page .news-card h3 {
+    font-size: 18px;
+    line-height: 1.8;
+    margin-bottom: 9px;
+  }
+  .home-page .news-card > p {
+    font-size: 13px;
+    line-height: 2.05;
+  }
+  .site-gallery {
+    gap: 12px;
+  }
+  .site-gallery figcaption {
+    padding: 9px 10px 11px;
+    font-size: 12px;
+    line-height: 1.8;
+  }
+  .site-footer {
+    padding-top: 34px;
+  }
+  .site-footer .footer-main {
+    gap: 24px 18px;
+  }
+  .site-footer .footer-main h2 {
+    font-size: 14px;
+    margin-bottom: 14px;
+  }
+  .site-footer .footer-main > div > p,
+  .site-footer .footer-main > div > a:not(.brand):not(.text-link) {
+    font-size: 13px;
+    line-height: 2;
+    margin-bottom: 10px;
+  }
+  .site-footer .footer-bottom {
+    padding-block: 16px;
+    line-height: 1.9;
+  }
+}
+
+@media (max-width: 360px) {
+  .site-header .header-inner {
+    min-height: 72px;
+  }
+  .site-header .brand > img {
+    width: 36px;
+    height: 36px;
+  }
+  .site-header .brand > span {
+    font-size: 16px;
+  }
+  .site-header .brand small {
+    display: block;
+    font-size: 8px;
+  }
+  .mosque-hero h1 {
+    font-size: 30px;
+  }
+  .mosque-hero-eyebrow {
+    font-size: 11px;
+  }
+  .mosque-hero-copy > p {
+    font-size: 13px;
+  }
+  .prayer-card > span:not(.prayer-icon):not(.next-prayer-label) {
+    font-size: 12px;
+  }
+  .prayer-card strong {
+    font-size: 23px;
+  }
+  .site-footer .footer-main > div > p,
+  .site-footer .footer-main > div > a:not(.brand):not(.text-link) {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 430px) {
+  .mosque-hero {
+    background-size: cover, auto 100%;
+    background-position: center, 20% center;
+    background-color: var(--navy);
+  }
+  .mosque-hero-inner {
+    min-height: 520px;
+  }
+  .mosque-hero-copy {
+    padding-top: 220px;
+    padding-bottom: 30px;
+  }
+  .mosque-hero-actions .button {
+    min-height: 46px;
+  }
+}
+
+/* Public Hero slider. */
+.mosque-hero:has(.mosque-hero-track) {
+  background: var(--navy);
+}
+.mosque-hero-track {
+  position: relative;
+  min-height: 410px;
+  isolation: isolate;
+  overflow: hidden;
+}
+.hero-slide {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-items: center;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .45s ease, transform .45s ease;
+  transform: translateX(1.5%);
+}
+.hero-slide.is-active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(0);
+  z-index: 1;
+}
+.hero-slide-media,
+.hero-slide-media::after {
+  position: absolute;
+  inset: 0;
+}
+.hero-slide-media::after {
+  content: "";
+  background: linear-gradient(90deg, rgb(18 60 74 / calc(var(--hero-overlay) * .35)), rgb(18 60 74 / var(--hero-overlay)) 72%, rgb(18 60 74 / calc(var(--hero-overlay) * 1.15)));
+  z-index: 1;
+}
+.hero-slide-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--hero-desktop-focus) center;
+}
+.hero-slide-inner {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+}
+.hero-slide .mosque-hero-copy {
+  color: var(--hero-text-color);
+  width: 48%;
+}
+.hero-slide .mosque-hero-copy[data-align="right"] { text-align: right; margin-right: auto; }
+.hero-slide .mosque-hero-copy[data-align="center"] { text-align: center; margin-inline: auto; }
+.hero-slide .mosque-hero-copy[data-align="left"] { text-align: left; margin-left: auto; }
+.hero-slide h1,
+.hero-slide .mosque-hero-copy > p { color: inherit; }
+.hero-slide h1 { margin: 0; }
+.hero-slide .mosque-hero-eyebrow { color: inherit; }
+.hero-slide .mosque-hero-actions { flex-wrap: wrap; }
+.hero-slide .hero-text-button { background: transparent; border-color: transparent; color: inherit; }
+.hero-control {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translateY(-50%);
+  border: 1px solid #ffffff66;
+  border-radius: 50%;
+  background: #123c4a66;
+  color: white;
+  font-size: 30px;
+  line-height: 1;
+}
+.hero-control:hover { background: #123c4acc; }
+.hero-prev { left: 18px; }
+.hero-next { right: 18px; }
+.hero-indicators {
+  position: absolute;
+  z-index: 3;
+  right: 50%;
+  bottom: 18px;
+  display: flex;
+  gap: 7px;
+  transform: translateX(50%);
+}
+.hero-indicators button {
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  background: transparent;
+}
+.hero-indicators button[aria-selected="true"] { background: var(--gold); }
+
+@media (max-width: 780px) {
+  .mosque-hero-track { min-height: clamp(500px, 122vw, 610px); }
+  .hero-slide { align-items: flex-end; min-height: inherit; }
+  .hero-slide-media img { object-position: var(--hero-mobile-focus) center; }
+  .hero-slide-inner { padding-bottom: 54px; }
+  .hero-slide .mosque-hero-copy { width: 100%; padding: 0; }
+  .hero-slide .mosque-hero-copy[data-align="right"],
+  .hero-slide .mosque-hero-copy[data-align="left"] { text-align: center; }
+  .hero-slide h1,
+  .hero-slide .mosque-hero-eyebrow,
+  .hero-slide .mosque-hero-copy > p { overflow-wrap: normal; word-break: normal; }
+  .hero-slide h1 { font-size: clamp(29px, 7.5vw, 40px); line-height: 1.55; }
+  .hero-slide .mosque-hero-eyebrow { font-size: 12px; line-height: 1.8; }
+  .hero-slide .mosque-hero-copy > p { max-width: 620px; margin-inline: auto; font-size: 14px; line-height: 2; }
+  .hero-slide .mosque-hero-actions { width: 100%; gap: 10px; }
+  .hero-slide .mosque-hero-actions .button { min-width: 0; min-height: 46px; }
+  .hero-slide .mosque-hero-actions { justify-content: center; }
+  .hero-control { top: 27%; width: 42px; height: 42px; font-size: 26px; }
+  .hero-prev { left: 10px; }
+  .hero-next { right: 10px; }
+  .hero-indicators { bottom: 18px; }
+}
+@media (max-width: 430px) {
+  .mosque-hero-track { min-height: clamp(500px, 150vw, 650px); }
+  .hero-slide-inner { padding-bottom: 58px; }
+  .hero-slide .mosque-hero-copy { padding: 0; }
+  .hero-slide h1 { font-size: clamp(28px, 8.5vw, 35px); }
+  .hero-slide .mosque-hero-copy > p { font-size: 13px; }
+  .hero-slide .mosque-hero-actions { flex-direction: column; align-items: stretch; }
+  .hero-slide .mosque-hero-actions .button { width: 100%; min-height: 46px; }
+  .hero-control { top: 23%; width: 38px; height: 38px; font-size: 23px; }
+  .hero-prev { left: 7px; }
+  .hero-next { right: 7px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-slide { transition: none; transform: none; }
+}
+
+/* Final mobile containment for the public Hero slider. */
+@media (max-width: 780px) {
+  html,
+  body,
+  #main,
+  .home-page,
+  .mosque-hero {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .site-header .header-inner {
+    width: 100%;
+    min-width: 0;
+  }
+  .site-header .brand {
+    min-width: 0;
+    max-width: calc(100% - 96px);
+  }
+  .site-header .brand > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .site-header .header-actions {
+    min-width: 0;
+    flex-shrink: 0;
+  }
+  .mosque-hero {
+    padding: 0;
+    overflow: clip;
+  }
+  .mosque-hero-track {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow: clip;
+  }
+  .hero-slide {
+    inset: 0;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    transform: none;
+  }
+  .hero-slide-media {
+    width: 100%;
+    max-width: 100%;
+  }
+  .hero-slide-media img {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: var(--hero-mobile-focus) center;
+  }
+  .hero-slide-inner {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .hero-slide .mosque-hero-copy {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .hero-slide .mosque-hero-actions .button {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .hero-control {
+    top: 24%;
+  }
+  .hero-indicators {
+    bottom: 14px;
+  }
+}
+@media (max-width: 430px) {
+  .site-header .brand {
+    max-width: calc(100% - 88px);
+  }
+  .site-header .brand > img {
+    flex: 0 0 auto;
+  }
+  .hero-slide-inner {
+    padding-inline: 14px;
+    padding-bottom: 58px;
+  }
+  .hero-slide .mosque-hero-copy {
+    padding-inline: 0;
+  }
+  .hero-control {
+    top: 21%;
+  }
+}
+
+/* Mobile slider layout: keep media and copy in one adaptive slide. */
+@media (max-width: 780px) {
+  .mosque-hero-track {
+    display: block;
+    min-height: 0;
+    height: auto;
+    overflow: clip;
+  }
+
+  .mosque-hero-track .hero-slide {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-rows: clamp(230px, 56vw, 360px) auto;
+    align-content: start;
+    width: 100%;
+    min-height: 0;
+    transform: none;
+  }
+
+  .mosque-hero-track .hero-slide.is-active {
+    position: relative;
+    inset: auto;
+  }
+
+  .mosque-hero-track .hero-slide--empty .hero-slide-inner {
+    display: none;
+  }
+
+  .mosque-hero-track .hero-slide-media {
+    position: relative;
+    inset: auto;
+    grid-row: 1;
+    width: 100%;
+    height: 100%;
+  }
+
+  .mosque-hero-track .hero-slide-media::after {
+    background: linear-gradient(180deg, rgb(18 60 74 / 0) 28%, rgb(18 60 74 / var(--hero-overlay)) 100%);
+  }
+
+  .mosque-hero-track .hero-slide-inner {
+    grid-row: 2;
+    align-self: stretch;
+    padding: 22px 14px 58px;
+    background: var(--navy);
+  }
+
+  .mosque-hero-track .hero-slide .mosque-hero-copy {
+    position: relative;
+    z-index: 1;
+    display: block;
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+    width: 100%;
+    padding: 0;
+  }
+
+  .mosque-hero-track .hero-slide.is-active {
+    z-index: 1;
+  }
+
+  .mosque-hero-track .hero-slide:not(.is-active) {
+    z-index: 0;
+  }
+
+  .hero-control {
+    top: clamp(105px, 25vw, 180px);
+  }
+}
+
+@media (max-width: 430px) {
+  .mosque-hero-track .hero-slide {
+    grid-template-rows: clamp(210px, 68vw, 290px) auto;
+  }
+
+  .mosque-hero-track .hero-slide-inner {
+    padding: 20px 14px 58px;
+  }
+}
+
+/* Canonical narrow-screen layout for the public header and Hero slider. */
+@media (max-width: 780px) {
+  .site-header .header-inner {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 72px;
+    padding-inline: 14px;
+    gap: 8px;
+  }
+
+  .site-header .brand {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 7px;
+  }
+
+  .site-header .brand > img {
+    flex: 0 0 38px;
+    width: 38px;
+    height: 38px;
+  }
+
+  .site-header .brand > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 17px;
+  }
+
+  .site-header .brand small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .site-header .header-actions {
+    flex: 0 0 auto;
+    min-width: 0;
+    gap: 6px;
+    margin: 0;
+  }
+
+  .site-header .header-actions #auth-nav .button {
+    max-width: 94px;
+    min-height: 40px;
+    padding-inline: 8px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .site-header .menu-toggle {
+    display: grid;
+    place-items: center;
+    flex: 0 0 42px;
+    width: 42px;
+    min-width: 42px;
+    height: 42px;
+    min-height: 42px;
+    padding: 0;
+    margin: 0;
+  }
+
+  .mosque-hero-track {
+    display: block;
+    min-height: 0;
+    height: auto;
+  }
+
+  .mosque-hero-track .hero-slide {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-rows: clamp(220px, 56vw, 350px) auto;
+    width: 100%;
+    min-height: 0;
+    transform: none;
+  }
+
+  .mosque-hero-track .hero-slide.is-active {
+    position: relative;
+    inset: auto;
+    z-index: 1;
+  }
+
+  .mosque-hero-track .hero-slide--empty .hero-slide-inner {
+    display: none;
+  }
+
+  .mosque-hero-track .hero-slide-media {
+    position: relative;
+    inset: auto;
+    grid-row: 1;
+    height: 100%;
+  }
+
+  .mosque-hero-track .hero-slide-inner {
+    grid-row: 2;
+    min-height: 0;
+    padding: 16px 14px 50px;
+    background: var(--navy);
+  }
+
+  .mosque-hero-track .hero-slide .mosque-hero-copy {
+    width: 100%;
+    min-height: 0;
+    padding: 0;
+  }
+
+  .mosque-hero-track .hero-slide h1 {
+    margin: 0;
+    font-size: clamp(28px, 8vw, 36px);
+    line-height: 1.45;
+  }
+
+  .mosque-hero-track .hero-slide .mosque-hero-eyebrow {
+    margin: 0 0 4px;
+    line-height: 1.7;
+  }
+
+  .mosque-hero-track .hero-slide .mosque-hero-copy > p {
+    margin: 5px 0 14px;
+    font-size: 13px;
+    line-height: 1.9;
+  }
+
+  .mosque-hero-track .hero-slide .mosque-hero-actions {
+    gap: 8px;
+    margin: 0;
+  }
+
+  .mosque-hero-track .hero-slide .mosque-hero-actions .button {
+    min-height: 44px;
+    padding-block: 8px;
+  }
+
+  .mosque-hero-track .hero-control {
+    top: clamp(105px, 25vw, 175px);
+  }
+
+  .mosque-hero-track .hero-indicators {
+    bottom: 12px;
+  }
+}
+
+@media (max-width: 430px) {
+  .site-header .header-inner {
+    padding-inline: 10px;
+  }
+
+  .site-header .brand > img {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
+  }
+
+  .site-header .brand > span {
+    font-size: 16px;
+  }
+
+  .site-header .header-actions #auth-nav .button {
+    max-width: 82px;
+    font-size: 9px;
+  }
+
+  .mosque-hero-track .hero-slide {
+    grid-template-rows: clamp(205px, 66vw, 285px) auto;
+  }
+
+  .mosque-hero-track .hero-slide-inner {
+    padding: 14px 12px 48px;
+  }
+
+  .mosque-hero-track .hero-slide .mosque-hero-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .mosque-hero-track .hero-slide .mosque-hero-actions .button {
+    width: 100%;
+  }
+}
+
+@media (max-width: 780px) {
+  .mosque-hero-track .hero-slide.is-active {
+    display: flex;
+    align-items: stretch;
+    height: auto;
+  }
+
+  .mosque-hero-track .hero-slide.is-active .hero-slide-inner {
+    position: relative;
+    inset: auto;
+    flex: 1 1 auto;
+    height: auto;
+    min-height: clamp(250px, 72vw, 430px);
+  }
+
+  .mosque-hero-track .hero-slide.is-active.hero-slide--empty .hero-slide-inner {
+    display: none;
+  }
+}
+
+@media (max-width: 430px) {
+  .mosque-hero-track .hero-slide.is-active .hero-slide-inner {
+    min-height: clamp(230px, 78vw, 340px);
+  }
+}
+
+/* Slider controls. Keep swipe as the primary mobile interaction. */
+.mosque-hero-track .hero-control {
+  width: 40px;
+  height: 40px;
+  border: 1px solid rgb(212 173 98 / 55%);
+  background: rgb(18 60 74 / 48%);
+  color: #fff8e6;
+  font-size: 24px;
+  line-height: 1;
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease;
+}
+
+.mosque-hero-track .hero-control:hover,
+.mosque-hero-track .hero-control:focus-visible {
+  background: rgb(18 60 74 / 78%);
+  border-color: var(--gold);
+  color: #fff;
+}
+
+.mosque-hero-track .hero-indicators {
+  gap: 5px;
+  bottom: 14px;
+}
+
+.mosque-hero-track .hero-indicators button {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  background: transparent;
+}
+
+.mosque-hero-track .hero-indicators button::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 50%;
+  width: 7px;
+  height: 7px;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  background: transparent;
+  transform: translate(50%, -50%);
+  transition: background-color .18s ease, border-color .18s ease, transform .18s ease;
+}
+
+.mosque-hero-track .hero-indicators button[aria-selected="true"]::before {
+  border-color: var(--gold);
+  background: var(--gold);
+  transform: translate(50%, -50%) scale(1.2);
+}
+
+@media (max-width: 767px) {
+  .mosque-hero-track .hero-control {
+    display: none;
+  }
+
+  .mosque-hero-track .hero-indicators {
+    bottom: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mosque-hero-track .hero-control,
+  .mosque-hero-track .hero-indicators button::before {
+    transition: none;
+  }
+}
+
+/* Mobile Hero overlay: copy stays inside the image area. */
+@media (max-width: 780px) {
+  .mosque-hero-track {
+    min-height: clamp(250px, 72vw, 430px);
+    height: auto;
+  }
+
+  .mosque-hero-track .hero-slide {
+    position: absolute;
+    inset: 0;
+    display: block;
+    min-height: clamp(250px, 72vw, 430px);
+    height: 100%;
+  }
+
+  .mosque-hero-track .hero-slide.is-active {
+    position: relative;
+    inset: auto;
+    height: auto;
+    min-height: clamp(250px, 72vw, 430px);
+  }
+
+  .mosque-hero-track .hero-slide-media {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .mosque-hero-track .hero-slide-media::after {
+    background: linear-gradient(
+      180deg,
+      rgb(18 60 74 / calc(var(--hero-overlay) * .2)) 0%,
+      rgb(18 60 74 / calc(var(--hero-overlay) * .35)) 42%,
+      rgb(18 60 74 / calc(var(--hero-overlay) * 1.15)) 100%
+    );
+  }
+
+  .mosque-hero-track .hero-slide-inner {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    align-items: flex-end;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    padding: 20px 14px 48px;
+    background: transparent;
+  }
+
+  .mosque-hero-track .hero-slide .mosque-hero-copy {
+    width: 100%;
+    max-width: 620px;
+    min-height: 0;
+    padding: 0;
+    color: var(--hero-text-color);
+  }
+
+  .mosque-hero-track .hero-slide .mosque-hero-copy[data-align="center"] {
+    margin-inline: auto;
+  }
+
+  .mosque-hero-track .hero-slide .mosque-hero-copy[data-align="right"],
+  .mosque-hero-track .hero-slide .mosque-hero-copy[data-align="left"] {
+    margin-inline: 0 auto;
+    text-align: right;
+  }
+
+  .mosque-hero-track .hero-slide h1 {
+    margin: 0;
+    font-size: clamp(27px, 8vw, 36px);
+    line-height: 1.45;
+  }
+
+  .mosque-hero-track .hero-slide .mosque-hero-eyebrow {
+    margin: 0 0 4px;
+    line-height: 1.7;
+  }
+
+  .mosque-hero-track .hero-slide .mosque-hero-copy > p {
+    margin: 5px 0 13px;
+    font-size: 13px;
+    line-height: 1.9;
+  }
+
+  .mosque-hero-track .hero-slide .mosque-hero-actions {
+    gap: 8px;
+    margin: 0;
+  }
+
+  .mosque-hero-track .hero-slide .mosque-hero-actions .button {
+    min-height: 44px;
+    padding-block: 8px;
+  }
+
+  .mosque-hero-track .hero-slide--empty .hero-slide-inner {
+    display: none;
+  }
+
+  .mosque-hero-track .hero-control {
+    top: 26%;
+  }
+
+  .mosque-hero-track .hero-indicators {
+    bottom: 12px;
+  }
+}
+
+@media (max-width: 430px) {
+  .mosque-hero-track {
+    min-height: clamp(230px, 78vw, 340px);
+  }
+
+  .mosque-hero-track .hero-slide,
+  .mosque-hero-track .hero-slide.is-active {
+    min-height: clamp(230px, 78vw, 340px);
+  }
+
+  .mosque-hero-track .hero-slide-inner {
+    padding: 16px 12px 46px;
+  }
+
+  .mosque-hero-track .hero-slide .mosque-hero-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .mosque-hero-track .hero-slide .mosque-hero-actions .button {
+    width: 100%;
+  }
+}

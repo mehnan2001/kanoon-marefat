@@ -1,4 +1,5 @@
 from datetime import timedelta
+import io
 from unittest.mock import patch
 
 from django.core import management
@@ -8,7 +9,7 @@ from rest_framework.exceptions import ValidationError
 
 from programs.models import Program
 from registrations.expiration import expire_registration
-from registrations.models import Registration
+from registrations.models import Registration, RegistrationNotification
 from payments.services import ensure_payable
 from payments.models import Payment
 
@@ -29,14 +30,15 @@ class TwoStepExpirationTests(TestCase):
             review_state=state, **extra,
         )
 
-    def test_initial_expiry_cancels_and_releases_capacity(self):
+    def test_initial_approval_never_expires(self):
         row = self.registration('awaiting_initial_approval',
                                 initial_approval_deadline=self.now - timedelta(seconds=1))
-        self.assertTrue(expire_registration(row.pk, now=self.now))
+        self.assertFalse(expire_registration(row.pk, now=self.now))
         row.refresh_from_db()
-        self.assertEqual(row.status, Registration.Status.CANCELLED)
-        self.assertEqual(row.review_state, 'expired_initial')
-        self.assertEqual(self.program.registrations.exclude(status='cancelled').count(), 0)
+        self.assertEqual(row.status, Registration.Status.AWAITING_PAYMENT)
+        self.assertEqual(row.review_state, 'awaiting_initial_approval')
+        self.assertEqual(self.program.registrations.exclude(status='cancelled').count(), 1)
+        self.assertFalse(RegistrationNotification.objects.filter(registration=row).exists())
 
     def test_payment_expiry_cancels_only_without_a_submitted_receipt(self):
         row = self.registration('awaiting_receipt',
@@ -45,6 +47,9 @@ class TwoStepExpirationTests(TestCase):
         self.assertTrue(expire_registration(row.pk, now=self.now))
         row.refresh_from_db()
         self.assertEqual(row.review_state, 'expired_payment')
+        notice=RegistrationNotification.objects.get(registration=row)
+        self.assertEqual(notice.kind, 'payment_expired')
+        self.assertIn(row.tracking_code, notice.text)
 
     def test_pending_receipt_is_not_expired(self):
         row = self.registration('awaiting_review',
@@ -66,13 +71,13 @@ class TwoStepExpirationTests(TestCase):
         ensure_payable(row)
 
     @patch('registrations.expiration.timezone.now')
-    def test_command_is_safe_to_run_repeatedly(self, mocked_now):
+    def test_command_ignores_initial_approval_even_after_old_deadline(self, mocked_now):
         mocked_now.return_value = self.now
         self.registration('awaiting_initial_approval',
                           initial_approval_deadline=self.now - timedelta(seconds=1))
-        management.call_command('expire_pending_registrations', verbosity=0)
-        management.call_command('expire_pending_registrations', verbosity=0)
-        self.assertEqual(Registration.objects.filter(review_state='expired_initial').count(), 1)
+        management.call_command('expire_pending_registrations', verbosity=0, stdout=io.StringIO())
+        management.call_command('expire_pending_registrations', verbosity=0, stdout=io.StringIO())
+        self.assertEqual(Registration.objects.filter(review_state='awaiting_initial_approval').count(), 1)
 
 
 class TwoStepExpirationConcurrencyTests(TransactionTestCase):

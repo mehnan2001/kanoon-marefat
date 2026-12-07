@@ -13,6 +13,10 @@ DEBUG = os.environ.get('DJANGO_DEBUG', 'true').lower() == 'true'
 DJANGO_ENV = os.environ.get('DJANGO_ENV', 'development')
 OTP_PROVIDER = os.environ.get('OTP_PROVIDER','')
 OTP_DEVELOPMENT_EXPLICIT = os.environ.get('DJANGO_ENV') == 'development'
+KAVENEGAR_API_KEY = os.environ.get('KAVENEGAR_API_KEY','')
+KAVENEGAR_SENDER = os.environ.get('KAVENEGAR_SENDER','')
+KAVENEGAR_TIMEOUT = float(os.environ.get('KAVENEGAR_TIMEOUT','10'))
+PUBLIC_BASE_URL = os.environ.get('PUBLIC_BASE_URL','').strip()
 OTP_ACCESS_SECONDS = 15 * 60
 ALLOW_DEMO_SEEDING = os.environ.get('ALLOW_DEMO_SEEDING', 'false').lower() == 'true'
 # Seeder accepts only this explicitly selected, local development database.

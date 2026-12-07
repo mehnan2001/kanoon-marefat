@@ -81,7 +81,7 @@ def register(*, user, program_id, full_name='', phone='', email='', answers=None
                 full_name=full_name, phone=phone, email=email, answers=cleaned, form_snapshot=snapshot,
                 amount=program.price, status=Registration.Status.AWAITING_PAYMENT if program.price else Registration.Status.CONFIRMED,
                 review_state=('awaiting_initial_approval' if program.price and program.requires_initial_approval else ('' if program.price else 'approved')),
-                initial_approval_deadline=(now + timedelta(hours=24) if program.price and program.requires_initial_approval else None),
+                initial_approval_deadline=None,
                 eligibility_snapshot={**{key:getattr(program,key) for key in AGE_FIELDS},'starts_at':program.starts_at.isoformat() if program.starts_at else None,
                                       'capacity_mode':program.capacity_mode,'registration_group':registration_group},
             )
@@ -109,7 +109,10 @@ def register(*, user, program_id, full_name='', phone='', email='', answers=None
             file.delete(save=False)
         raise
     from .notifications import queue_notification
-    queue_notification(registration,'created','paid_created' if registration.amount else 'free_confirmed')
+    if registration.amount and registration.review_state=='awaiting_initial_approval':
+        queue_notification(registration,'created','awaiting_initial_approval')
+    else:
+        queue_notification(registration,'created','paid_created' if registration.amount else 'free_confirmed')
     return registration
 
 

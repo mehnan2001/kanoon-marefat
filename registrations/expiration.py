@@ -13,13 +13,7 @@ def expire_registration(registration_id, *, now=None):
         return False
     if not program.requires_initial_approval:
         return False
-    if registration.review_state == 'awaiting_initial_approval':
-        if not registration.initial_approval_deadline or registration.initial_approval_deadline > now:
-            return False
-        state = 'expired_initial'
-        action = 'initial_expired'
-        message = 'مهلت تأیید اولیه مدیر به پایان رسید.'
-    elif registration.review_state == 'awaiting_receipt':
+    if registration.review_state == 'awaiting_receipt':
         if not registration.payment_deadline or registration.payment_deadline > now:
             return False
         state = 'expired_payment'

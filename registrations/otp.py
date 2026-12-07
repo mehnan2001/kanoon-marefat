@@ -18,6 +18,10 @@ from .otp_providers import get_provider, OTPUnavailable
 TTL=120
 RESEND=60
 MAX_ATTEMPTS=5
+MOBILE_SCOPE_WINDOW=15*60
+MOBILE_SCOPE_LIMIT=5
+IP_WINDOW=60*60
+IP_LIMIT=20
 SALT='registrations.otp.access.v1'
 
 
@@ -79,12 +83,17 @@ def request_otp(*,tracking_code,mobile,ip,previous_challenge=None):
     if latest:
         wait=max(1,ceil((latest.created_at+timedelta(seconds=RESEND)-now).total_seconds()))
         raise OTPRateLimited(wait,f'برای ارسال مجدد {wait} ثانیه دیگر صبر کنید. فاصله ارسال‌ها حداقل ۶۰ ثانیه است.','otp_resend_wait')
-    hourly=OTPChallenge.objects.filter(registration__isnull=False,created_at__gt=now-timedelta(hours=1))
+    mobile_scope_window=OTPChallenge.objects.filter(registration__isnull=False,created_at__gt=now-timedelta(seconds=MOBILE_SCOPE_WINDOW))
     waits=[]
-    for key,value,limit in [('mobile_digest',phone_key,5),('scope_digest',scope_key,5),('ip_digest',ip_key,20)]:
-        rows=hourly.filter(**{key:value}).order_by('-created_at')
+    for key,value,limit,window in [
+        ('mobile_digest',phone_key,MOBILE_SCOPE_LIMIT,MOBILE_SCOPE_WINDOW),
+        ('scope_digest',scope_key,MOBILE_SCOPE_LIMIT,MOBILE_SCOPE_WINDOW),
+        ('ip_digest',ip_key,IP_LIMIT,IP_WINDOW),
+    ]:
+        windowed=mobile_scope_window if window==MOBILE_SCOPE_WINDOW else OTPChallenge.objects.filter(registration__isnull=False,created_at__gt=now-timedelta(seconds=window))
+        rows=windowed.filter(**{key:value}).order_by('-created_at')
         if rows.count()>=limit:
-            waits.append((rows[limit-1].created_at+timedelta(hours=1)-now).total_seconds())
+            waits.append((rows[limit-1].created_at+timedelta(seconds=window)-now).total_seconds())
     if waits:
         raise OTPRateLimited(max(waits),'سهمیه ارسال کد تأیید در این بازه تکمیل شده است؛ پس از پایان مهلت نمایش‌داده‌شده دوباره تلاش کنید.','otp_send_quota')
     registration=Registration.objects.select_for_update().filter(tracking_code=tracking_code).first()

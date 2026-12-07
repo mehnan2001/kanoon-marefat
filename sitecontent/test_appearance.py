@@ -66,6 +66,57 @@ class AppearanceInfrastructureTests(TestCase):
             self.assertEqual(result.data['hero_image'], result.data['default_hero_image'])
             self.assertNotIn('image', next(s for s in TemplateSettings.objects.get(pk=1).homepage if s['id'] == 'hero'))
 
+    def test_hero_slides_persist_order_delete_and_empty_text(self):
+        self.client.force_authenticate(self.manager)
+        hero = next(item for item in defaults()['homepage'] if item['id'] == 'hero')
+        first = deepcopy(hero['slides'][0])
+        second = deepcopy(first)
+        second['id'] = 'slide-2'
+        second['title'] = ''
+        second['subtitle'] = ''
+        second['description'] = ''
+        second['buttons'] = []
+        payload = [second, first]
+        response = self.client.patch('/api/v1/appearance/homepage/', {
+            'hero_slides': payload,
+            'hero_slider': {'autoplay': False, 'duration': 10, 'transition': 'slide', 'arrows': False, 'indicators': True},
+        }, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        stored = next(item for item in TemplateSettings.objects.get(pk=1).homepage if item['id'] == 'hero')
+        self.assertEqual([item['id'] for item in stored['slides']], ['slide-2', 'slide-1'])
+        self.assertEqual(stored['slides'][0]['title'], '')
+        self.assertEqual(stored['slider']['transition'], 'slide')
+        response = self.client.patch('/api/v1/appearance/homepage/', {'hero_slides': [first]}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(len(next(item for item in response.data['homepage'] if item['id'] == 'hero')['slides']), 1)
+
+    def test_public_hero_exposes_legacy_slide_and_inactive_slides_without_defaults(self):
+        data = defaults()
+        hero = next(item for item in data['homepage'] if item['id'] == 'hero')
+        hero['slides'][0]['enabled'] = False
+        hero['slides'].append({**deepcopy(hero['slides'][0]), 'id': 'slide-2', 'enabled': False, 'title': '', 'subtitle': '', 'description': '', 'buttons': []})
+        TemplateSettings.objects.create(pk=1, homepage=data['homepage'], header=data['header'], footer=data['footer'])
+        response = self.client.get('/')
+        self.assertEqual(response.status_code, 200)
+        public_hero = next(item for item in response.context['appearance']['homepage'] if item['id'] == 'hero')
+        self.assertEqual(len(public_hero['slides']), 2)
+        self.assertFalse(any(item['enabled'] for item in public_hero['slides']))
+        self.assertEqual(public_hero['slides'][1]['title'], '')
+        self.assertIn('image_url', public_hero['slides'][0])
+
+    def test_hero_slide_image_upload_is_validated_and_permissioned(self):
+        import tempfile
+        from django.test import override_settings
+        from core.testing import image_upload
+        self.client.force_authenticate(get_user_model().objects.create_user(username='no-slide-permission', is_staff=True))
+        self.assertEqual(self.client.post('/api/v1/appearance/homepage/hero-slide-image/', {'image': image_upload(), 'slide_id': 'slide-1', 'variant': 'desktop'}, format='multipart').status_code, 403)
+        self.client.force_authenticate(self.manager)
+        with tempfile.TemporaryDirectory() as directory, override_settings(MEDIA_ROOT=directory):
+            response = self.client.post('/api/v1/appearance/homepage/hero-slide-image/', {'image': image_upload('slide.png'), 'slide_id': 'slide-1', 'variant': 'desktop'}, format='multipart')
+            self.assertEqual(response.status_code, 200, response.data)
+            hero = next(item for item in TemplateSettings.objects.get(pk=1).homepage if item['id'] == 'hero')
+            self.assertIn('appearance/hero/slides/', hero['slides'][0]['image'])
+
     def test_homepage_counts_preserve_other_settings_and_validate(self):
         data = defaults()
         data['homepage'].reverse()

@@ -45,14 +45,15 @@ export function otpTrackPage() {
         resend.disabled=sending || verifying || seconds>0;
         request.querySelector('[type=submit]').disabled=sending || verifying || seconds>0;
         back.disabled=sending || verifying;editMobile.disabled=sending || verifying;
-        counter.textContent=seconds ? `امکان ارسال کد تا ${fa(seconds)} ثانیه دیگر` : '';
+        const minutes=Math.floor(seconds/60), remainder=seconds%60;
+        counter.textContent=seconds ? `امکان ارسال کد تا ${fa(minutes)} دقیقه و ${fa(remainder)} ثانیه دیگر` : '';
       }
       const interval=setInterval(()=>{tick();updateRegistrationDeadline();},1000);
       function updateRegistrationDeadline(){root.querySelectorAll('[data-registration-deadline]').forEach(node=>{const left=Math.max(0,Math.ceil((statusDeadline-Date.now())/1000));node.textContent=left ? `زمان باقی‌مانده: ${fa(Math.floor(left/86400))} روز، ${fa(Math.floor(left%86400/3600))} ساعت، ${fa(Math.floor(left%3600/60))} دقیقه و ${fa(left%60)} ثانیه` : 'مهلت به پایان رسیده است؛ وضعیت را دوباره بررسی کنید.';});}
       function showStatus(data) {
         summary=data;
         const states={
-          awaiting_initial_approval:{title:'در انتظار تأیید اولیه مسئول کانون',text:'درخواست شما ثبت شده و تا تصمیم اولیه مسئول کانون، پرداخت و ارسال رسید امکان‌پذیر نیست.',symbol:'clock'},
+          awaiting_initial_approval:{title:'در انتظار تأیید اولیه مسئول مسجد',text:'درخواست شما ثبت شده و در انتظار بررسی اولیه مسئول مسجد است. نتیجه پس از بررسی اعلام خواهد شد.',symbol:'clock'},
           expired_initial:{title:'مهلت تأیید اولیه پایان یافته است',text:'مسئول کانون تا پایان مهلت مقرر تصمیمی ثبت نکرد و ظرفیت آزاد شد.',symbol:'cancelled'},
           expired_payment:{title:'مهلت پرداخت پایان یافته است',text:'رسید پرداخت در مهلت مقرر ارسال نشد و ظرفیت آزاد شد.',symbol:'cancelled'},
           approved:{title:'ثبت‌نام شما تأیید شد!',text:'درخواست شما با موفقیت تأیید شده است و نیازی به اقدام دیگری ندارید.',symbol:'check'},
@@ -67,7 +68,7 @@ export function otpTrackPage() {
         if(fresh && data.state==='awaiting_receipt') {state.title='اطلاعات شما ثبت شد؛ یک مرحله دیگر باقی مانده است';state.text='برای ادامه ثبت‌نام، هزینه برنامه را پرداخت کنید و تصویر رسید را ارسال کنید.';}
         if(fresh && data.state==='approved') state.title='ثبت‌نام شما با موفقیت تأیید شد';
         if(data.state==='awaiting_receipt'){state.title='تأیید اولیه؛ در انتظار پرداخت';state.text='تأیید اولیه انجام شده است. برای پرداخت و ارسال رسید اقدام کنید.';}
-        statusDeadline=['awaiting_initial_approval','awaiting_receipt'].includes(data.state) && data.deadline ? new Date(data.deadline).getTime() : 0;
+        statusDeadline=data.state==='awaiting_receipt' && data.deadline ? new Date(data.deadline).getTime() : 0;
         const actions=['awaiting_receipt','needs_correction'].includes(data.state)
           ? data.actions.filter(item=>['receipt','answers','group'].includes(item.key)) : [];
         const details=data.state==='approved' || (['rejected','cancelled'].includes(data.state) && data.details_require_otp);
@@ -149,7 +150,13 @@ export function otpTrackPage() {
               deadline=Date.now()+error.retryAfter*1000;
               if(challenge){challenge.resendAt=deadline;storage.set('otp:challenge',JSON.stringify(challenge));}
             }
-            if(!isResend && error.status===400 && error.data?.detail) error.data={mobile:error.data.detail};
+            if(!isResend && error.status===400) {
+              if(error.data?.code==='otp_contact_mismatch') {
+                error.data={mobile:'شماره موبایل ثبت‌شده هنگام ثبت‌نام را وارد کنید.'};
+              } else if(error.data?.detail) {
+                error.data={mobile:error.data.detail};
+              }
+            }
             showFormError(form,error);
             if(!isResend && form.querySelector('[data-field-error]')) form.querySelector('[data-error]').hidden=true;
           }

@@ -32,5 +32,5 @@
 .builder-block-controls{margin-top:15px}
 .form-builder-layout>form{min-width:0}
 .snapshot-page-title{font-size:19px;margin:20px 0 10px}
-@media(max-width:480px){.wizard-actions .button{flex:1;min-height:46px}.wizard-actions [data-step-prev]{margin:0}.review-section{padding:13px}.review-section dl>div{flex-direction:column;gap:4px}.review-section dd{max-width:100%;text-align:right}}
+@media(max-width:480px){.wizard-actions .button{flex:1;min-height:46px;min-width:0;white-space:normal}.wizard-actions [data-step-prev]{margin:0}.review-section{padding:13px}.review-section dl>div{flex-direction:column;gap:4px}.review-section dd{max-width:100%;text-align:right}.form-field input[type=file]{max-width:100%;font-size:12px}.form-field input::file-selector-button{max-width:100%;margin-left:6px;padding-inline:8px}}
 @media(prefers-reduced-motion:reduce){.wizard-progress [data-step-bar]{transition:none}}

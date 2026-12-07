@@ -5,7 +5,9 @@ reconciled with the provider before retrying; network delivery is not exactly-on
 """
 from django.db import transaction
 from django.db.models import F
+from django.conf import settings
 from django.utils import timezone
+from urllib.parse import urljoin, urlparse
 
 from .mobile import normalize_mobile
 from .models import RegistrationNotification
@@ -23,6 +25,47 @@ TEXTS={
     'cancelled':'ثبت‌نام شما لغو شد.\nکد پیگیری: {code}',
 }
 
+TEXTS.update({
+    'awaiting_initial_approval': 'درخواست ثبت‌نام شما در انتظار بررسی اولیه مسجد است.\nکد پیگیری: {code}',
+    'initial_expired': 'مهلت بررسی اولیه ثبت‌نام شما به پایان رسید.\nکد پیگیری: {code}',
+    'payment_expired': 'مهلت پرداخت و ارسال رسید ثبت‌نام شما به پایان رسید.\nکد پیگیری: {code}',
+})
+
+# Final, user-approved notification copy. Each entry is complete so the
+# common prefix cannot duplicate the program name or tracking code.
+TEXTS = {
+    'free_confirmed': 'مسجدالمهدی\nثبت‌نام شما در «{program}» با موفقیت نهایی شد.\nکد پیگیری: {code}',
+    'paid_created': 'مسجدالمهدی\nدرخواست ثبت‌نام شما در «{program}» ثبت شد.\nبرای تکمیل ثبت‌نام، هزینه را پرداخت و رسید را ارسال کنید.\nکد پیگیری: {code}',
+    'awaiting_initial_approval': 'مسجدالمهدی\nدرخواست ثبت‌نام شما در «{program}» ثبت شد و در انتظار بررسی اولیه است.\nکد پیگیری: {code}',
+    'initial_approved': 'مسجدالمهدی\nثبت‌نام شما در «{program}» تأیید اولیه شد.\nتا ۲۴ ساعت آینده، هزینه را پرداخت و رسید را در سایت ارسال کنید.\nکد پیگیری: {code}',
+    'receipt_received': 'مسجدالمهدی\nرسید پرداخت شما برای «{program}» دریافت شد و در انتظار بررسی است.\nکد پیگیری: {code}',
+    'approved': 'مسجدالمهدی\nثبت‌نام شما در «{program}» تأیید و نهایی شد.\nکد پیگیری: {code}',
+    'correct_receipt': 'مسجدالمهدی\nرسید پرداخت شما برای «{program}» نیازمند اصلاح است.\nلطفاً برای مشاهده توضیحات و ارسال رسید جدید به بخش پیگیری مراجعه کنید.\nکد پیگیری: {code}',
+    'correct_information': 'مسجدالمهدی\nاطلاعات ثبت‌نام شما در «{program}» نیازمند اصلاح است.\nلطفاً برای مشاهده توضیحات و انجام اصلاحات به بخش پیگیری مراجعه کنید.\nکد پیگیری: {code}',
+    'rejected': 'مسجدالمهدی\nدرخواست ثبت‌نام شما در «{program}» تأیید نشد.\nبرای مشاهده دلیل به بخش پیگیری ثبت‌نام مراجعه کنید.\nکد پیگیری: {code}',
+    'cancelled': 'مسجدالمهدی\nثبت‌نام شما در «{program}» لغو شد.\nبرای مشاهده جزئیات به بخش پیگیری ثبت‌نام مراجعه کنید.\nکد پیگیری: {code}',
+    'payment_expired': 'مسجدالمهدی\nمهلت پرداخت و ارسال رسید برای «{program}» به پایان رسید.\nبه همین دلیل درخواست ثبت‌نام شما لغو شد.\nکد پیگیری: {code}',
+    # Historical only: no current code path creates this event.
+    'initial_expired': 'مسجدالمهدی\nمهلت بررسی اولیه ثبت‌نام برای «{program}» به پایان رسید.\nکد پیگیری: {code}',
+}
+
+
+def public_tracking_url():
+    base = getattr(settings, 'PUBLIC_BASE_URL', '')
+    parsed = urlparse(base)
+    if parsed.scheme != 'https' or not parsed.netloc:
+        return ''
+    return urljoin(base.rstrip('/') + '/', 'track/')
+
+
+def notification_text(registration, kind):
+    text = TEXTS[kind].format(program=registration.program.title, code=registration.tracking_code)
+    if kind == 'initial_approved':
+        url = public_tracking_url()
+        if url:
+            text += f'\nپیگیری و ادامه: {url}'
+    return text
+
 
 def approval_key(registration):
     # Payment review and registration review can approve in the same transaction.
@@ -35,7 +78,7 @@ def queue_notification(registration,event_key,kind):
     try: mobile=normalize_mobile(registration.phone)
     except ValueError: mobile=''
     row,created=RegistrationNotification.objects.get_or_create(registration=registration,event_key=event_key,
-        defaults={'kind':kind,'mobile':mobile,'text':'کانون معرفت\n'+TEXTS[kind].format(code=registration.tracking_code),
+        defaults={'kind':kind,'mobile':mobile,'text':notification_text(registration, kind),
                   'status':'pending' if mobile else 'skipped','error_code':'' if mobile else 'invalid_mobile'})
     if created and mobile:
         transaction.on_commit(lambda:deliver(row.pk),robust=True)

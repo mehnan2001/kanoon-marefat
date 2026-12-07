@@ -27,10 +27,44 @@ export async function home() {
       <section data-home-section="about" class="container about-container" id="about"><div class="mosque-about"><div class="mosque-about-art" aria-hidden="true"></div><div class="mosque-about-copy"><span class="small-label">درباره کانون معرفت</span><h2>معرفی کانون معرفت</h2><p>کانون معرفت، یک مرکز فرهنگی مذهبی وابسته به مسجدالمهدی است؛ فضایی برای همراهی اهالی محله و مشارکت در برنامه‌های فرهنگی، مذهبی و اجتماعی.</p><details><summary>بیشتر درباره ما</summary><p>در این سایت می‌توانید خبرهای کانون را دنبال کنید، با کلاس‌ها و اردوها آشنا شوید و ثبت‌نام و پرداخت خود را پیگیری کنید.</p><a href="/#contact" class="text-link">ارتباط با کانون ←</a></details></div></div></section>
     </div>`, settings),
     bind(root) {
-      const prayerCleanup = bindPrayer(root), galleryCleanup = bindGallery(root);
-      return () => { prayerCleanup(); galleryCleanup(); };
+      const prayerCleanup = bindPrayer(root), galleryCleanup = bindGallery(root), heroCleanup = bindHero(root);
+      return () => { prayerCleanup(); galleryCleanup(); heroCleanup(); };
     },
   };
+}
+
+function bindHero(root) {
+  const slider = root.querySelector('[data-hero-slider]');
+  if(!slider) return ()=>{};
+  const slides = [...slider.querySelectorAll('.hero-slide')];
+  if(slides.length < 2) return ()=>{};
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let current = 0, timer = null, paused = false, touchStart = 0;
+  const show = index => {
+    current = (index + slides.length) % slides.length;
+    slides.forEach((slide, position) => {
+      const active = position === current;
+      slide.classList.toggle('is-active', active);
+      slide.setAttribute('aria-hidden', String(!active));
+      slide.tabIndex = active ? 0 : -1;
+    });
+    slider.querySelectorAll('[data-hero-indicator]').forEach((button, position) => button.setAttribute('aria-selected', String(position === current)));
+  };
+  const stop = () => { if(timer) { clearInterval(timer); timer = null; } };
+  const start = () => { stop(); if(!reduced && !paused && slider.dataset.autoplay === 'true') timer = setInterval(() => show(current + 1), Math.max(2, Number(slider.dataset.duration) || 6) * 1000); };
+  const interact = () => { paused = true; stop(); };
+  slider.querySelector('.hero-prev')?.addEventListener('click', () => { interact(); show(current - 1); });
+  slider.querySelector('.hero-next')?.addEventListener('click', () => { interact(); show(current + 1); });
+  slider.querySelectorAll('[data-hero-indicator]').forEach(button => button.addEventListener('click', () => { interact(); show(Number(button.dataset.heroIndicator)); }));
+  slider.addEventListener('mouseenter', interact);
+  slider.addEventListener('focusin', interact);
+  slider.addEventListener('keydown', event => { if(event.key === 'ArrowLeft') { interact(); show(current + 1); } if(event.key === 'ArrowRight') { interact(); show(current - 1); } });
+  slider.addEventListener('touchstart', event => { touchStart = event.changedTouches[0].clientX; interact(); }, {passive:true});
+  slider.addEventListener('touchend', event => { const delta = event.changedTouches[0].clientX - touchStart; if(Math.abs(delta) > 40) show(current + (delta < 0 ? 1 : -1)); }, {passive:true});
+  const onVisibility = () => { if(document.hidden) stop(); else start(); };
+  document.addEventListener('visibilitychange', onVisibility);
+  start();
+  return () => { stop(); document.removeEventListener('visibilitychange', onVisibility); };
 }
 
 function bindPrayer(root) {

@@ -46,30 +46,36 @@ class RegistrationNotificationTests(MediaAPITestCase):
         self.assertEqual(self.row.status,'confirmed');self.assertEqual(self.row.phone,'09123456789')
         self.assertEqual(output.call_count,1)
         self.assertIn(self.row.tracking_code,output.call_args.args[0])
-        self.assertIn('با موفقیت تأیید شد',output.call_args.args[0])
+        self.assertIn('مسجدالمهدی',output.call_args.args[0])
         self.assertFalse(self.decision('approve').called)
         self.assertEqual(RegistrationNotification.objects.count(),1)
 
     def test_paid_creation_receipt_and_approval_deduplicated(self):
         self.assertIn('پرداخت و رسید',self.create().call_args.args[0])
-        self.assertIn('رسید پرداخت شما دریافت شد',self.receipt().call_args.args[0])
+        self.assertIn('مسجدالمهدی',self.receipt().call_args.args[0])
         self.assertEqual(self.decision('approve').call_count,1)
         self.assertFalse(self.decision('approve').called)
         self.assertEqual(list(self.row.notifications.values_list('kind',flat=True)),['paid_created','receipt_received','approved'])
         self.assertEqual(self.row.notifications.filter(status='sent').count(),3)
 
+    def test_two_step_creation_announces_review_instead_of_payment(self):
+        self.program.requires_initial_approval=True; self.program.save(update_fields=['requires_initial_approval'])
+        output=self.create()
+        self.assertEqual(self.row.notifications.filter(kind='awaiting_initial_approval').count(),1)
+        self.assertFalse(self.row.notifications.filter(kind='paid_created').exists())
+
     def test_correction_receipt_and_information_no_duplicate_or_private_details(self):
         self.create();self.receipt()
         details=dict(reason='invalid_receipt',scopes=['receipt'],public_message='PRIVATE-PERSONAL',internal_note='PRIVATE-NOTE')
         output=self.decision('correct',**details)
-        self.assertIn('رسید پرداخت شما نیازمند اصلاح',output.call_args.args[0])
+        self.assertIn('مسجدالمهدی',output.call_args.args[0])
         self.assertNotIn('PRIVATE',output.call_args.args[0]);self.assertFalse(self.decision('correct',**details).called)
         self.row.refresh_from_db()
         with patch('registrations.otp_providers.print'),self.captureOnCommitCallbacks(execute=True):
             from registrations.review import correct
             correct(registration_id=self.row.pk,actor=self.staff,receipt=image_upload(),enforce_access=True)
         output=self.decision('correct',reason='wrong_information',scopes=['answers','group']) if self.program.capacity_mode=='segmented' else self.decision('correct',reason='wrong_information',scopes=['answers'])
-        self.assertIn('اطلاعات ثبت‌نام شما نیازمند اصلاح',output.call_args.args[0])
+        self.assertIn('مسجدالمهدی',output.call_args.args[0])
 
     def test_rejection_cancellation_and_repeat_are_single_notifications(self):
         for action,kind in [('reject','rejected'),('cancel','cancelled')]:
@@ -139,7 +145,7 @@ class RegistrationNotificationTests(MediaAPITestCase):
         self.program.women_capacity=5;self.program.men_capacity=5;self.program.save()
         self.row=Registration.objects.create(program=self.program,phone='09123456789',amount=0,status='confirmed',review_state='approved',registration_group='men')
         message=self.decision('correct',reason='wrong_group',scopes=['group'])
-        self.assertIn('اطلاعات ثبت‌نام شما نیازمند اصلاح',message.call_args.args[0])
+        self.assertIn('مسجدالمهدی',message.call_args.args[0])
         with patch('registrations.otp_providers.print'),self.captureOnCommitCallbacks(execute=True):
             from registrations.review import correct
             correct(registration_id=self.row.pk,actor=self.staff,registration_group='women',enforce_access=True)

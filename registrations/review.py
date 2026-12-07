@@ -62,15 +62,14 @@ def decide(*,registration_id,actor,action,reason='',public_message='',internal_n
             raise ValidationError('ابتدا باید اصلاحات کاربر دریافت شود؛ ثبت‌نام لغوشده قابل تأیید نیست.')
         if registration.status=='confirmed' and registration.review_state=='approved': return registration
         if registration.program.requires_initial_approval and registration.review_state == 'awaiting_initial_approval':
-            if registration.initial_approval_deadline and timezone.now() >= registration.initial_approval_deadline:
-                raise ValidationError('مهلت تأیید اولیه این ثبت‌نام تمام شده است.')
             registration.review_state='awaiting_receipt'
             registration.initial_approved_at=timezone.now()
             registration.payment_deadline=registration.initial_approved_at + timedelta(hours=24)
+            registration.initial_approval_deadline=None
             event(registration,'initial_approved',actor,reason=reason,public_message=message,scopes=scopes)
             registration.public_message=message
             registration.correction_scopes=[]
-            registration.save(update_fields=['review_state','initial_approved_at','payment_deadline','public_message','correction_scopes','review_history','updated_at'])
+            registration.save(update_fields=['review_state','initial_approved_at','initial_approval_deadline','payment_deadline','public_message','correction_scopes','review_history','updated_at'])
             from .notifications import queue_notification
             queue_notification(registration,f'initial-approved:{registration.initial_approved_at.isoformat()}','initial_approved')
             return registration

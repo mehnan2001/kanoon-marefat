@@ -12,7 +12,7 @@ class Command(BaseCommand):
         now = timezone.now()
         candidates = Registration.objects.filter(
             status=Registration.Status.AWAITING_PAYMENT,
-            review_state__in=['awaiting_initial_approval', 'awaiting_receipt'],
+            review_state='awaiting_receipt',
         ).values_list('pk', flat=True)
         expired = 0
         try:

@@ -130,13 +130,13 @@ export async function registrationDetails(id) {
         if(decisionCard) { decisionCard.classList.add('registration-decision-card'); sidebar.prepend(decisionCard); }
       }
       bindDecision(root,registration);
-      const deadline=registration.review_state==='awaiting_initial_approval' ? registration.initial_approval_deadline : registration.review_state==='awaiting_receipt' ? registration.payment_deadline : null;
+      const deadline=registration.review_state==='awaiting_receipt' ? registration.payment_deadline : null;
       if(deadline || ['expired_initial','expired_payment'].includes(registration.review_state)) {
         const card=document.createElement('section'); card.className='management-card deadline-card';
         const expired=['expired_initial','expired_payment'].includes(registration.review_state);
         card.innerHTML=expired
           ? `<h2>وضعیت انقضا</h2><p class="notice notice-warning">${registration.review_state==='expired_initial' ? 'مهلت تأیید اولیه مدیر به پایان رسیده است.' : 'مهلت ارسال رسید پرداخت به پایان رسیده است.'}</p><p class="editor-note">ظرفیت این ثبت‌نام آزاد شده است.</p>`
-          : `<h2>${registration.review_state==='awaiting_initial_approval' ? 'مهلت بررسی اولیه' : 'مهلت ارسال رسید'}</h2><p class="deadline-remaining" data-deadline="${e(deadline)}"></p><p class="editor-note">پایان مهلت: ${date(deadline)}</p>`;
+          : `<h2>مهلت ارسال رسید</h2><p class="deadline-remaining" data-deadline="${e(deadline)}"></p><p class="editor-note">پایان مهلت: ${date(deadline)}</p>`;
         root.querySelector('.management-editor-grid > :first-child')?.prepend(card);
         if(!expired) {
           const target=new Date(deadline).getTime(), output=card.querySelector('.deadline-remaining');

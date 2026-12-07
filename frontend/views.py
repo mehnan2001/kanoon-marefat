@@ -12,7 +12,7 @@ class FrontendView(TemplateView):
         from sitecontent.appearance import template_settings
         from sitecontent.models import TemplateSettings
         context = super().get_context_data(**kwargs)
-        context['appearance'] = template_settings(TemplateSettings.objects.filter(pk=1).first())
+        context['appearance'] = template_settings(TemplateSettings.objects.filter(pk=1).first(), include_runtime_urls=True)
         return context
 
     def dispatch(self,request,*args,**kwargs):

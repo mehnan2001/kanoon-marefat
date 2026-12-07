@@ -3,7 +3,7 @@ from .review import REASONS
 
 LABELS={'awaiting_initial_approval':'در انتظار تأیید اولیه مدیر','awaiting_receipt':'در انتظار پرداخت و ارسال رسید','awaiting_review':'در انتظار بررسی مدیر',
         'needs_correction':'نیازمند اصلاح','approved':'تأییدشده','rejected':'ردشده','cancelled':'لغوشده','expired_initial':'منقضی؛ بدون تأیید اولیه','expired_payment':'منقضی؛ بدون ارسال رسید'}
-MESSAGES={'awaiting_initial_approval':'درخواست شما ثبت شد و تا تصمیم اولیه مدیر در صف بررسی است.',
+MESSAGES={'awaiting_initial_approval':'درخواست شما ثبت شده و در انتظار بررسی اولیه مسئول مسجد است. نتیجه پس از بررسی اعلام خواهد شد.',
           'awaiting_receipt':'اطلاعات شما ثبت شد، اما ثبت‌نام هنوز نهایی نشده است. برای ادامه، هزینه برنامه را پرداخت و رسید را ارسال کنید.',
           'awaiting_review':'درخواست شما در انتظار بررسی مسئول کانون است.',
           'needs_correction':'مسئول کانون درخواست اصلاح داده است؛ بخش مشخص‌شده را پس از تأیید موبایل اصلاح کنید.',
@@ -33,7 +33,7 @@ def public_status(registration):
         reason=REASONS.get(decision.get('reason'),'')
         if not reason and state=='needs_correction' and registration.correction_scopes==['receipt']:
             reason=REASONS['invalid_receipt']
-    deadline = registration.initial_approval_deadline if state=='awaiting_initial_approval' else registration.payment_deadline if state=='awaiting_receipt' else None
+    deadline = registration.payment_deadline if state=='awaiting_receipt' else None
     return {'tracking_code':registration.tracking_code,'program_title':registration.program.title,
             'state':state,'status_label':LABELS[state],'message':MESSAGES[state],
             'reason':reason,'details_require_otp':bool(registration.public_message),'actions':actions,

@@ -142,7 +142,7 @@ class PublicTrackingTests(MediaAPITestCase):
         self.assertEqual(second.status_code,200,second.data)
         self.assertIsNotNone(newcode);self.assertEqual(OTPChallenge.objects.count(),2)
 
-    def test_hourly_send_threshold_and_expiry(self):
+    def test_fifteen_minute_send_threshold_and_expiry(self):
         start=timezone.now()
         for index in range(5):
             with patch('registrations.otp.timezone.now',return_value=start+timedelta(seconds=61*index)):
@@ -151,7 +151,7 @@ class PublicTrackingTests(MediaAPITestCase):
             limited,_=self.issue()
         self.assertEqual(limited.status_code,429);self.assertEqual(limited.data['code'],'otp_send_quota')
         self.assertEqual(OTPChallenge.objects.count(),5)
-        with patch('registrations.otp.timezone.now',return_value=start+timedelta(seconds=3601)):
+        with patch('registrations.otp.timezone.now',return_value=start+timedelta(seconds=901)):
             self.assertEqual(self.issue()[0].status_code,200)
 
     def test_verify_burst_and_resend_have_independent_cache_keys(self):

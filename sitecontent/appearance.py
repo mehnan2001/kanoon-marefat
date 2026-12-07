@@ -34,6 +34,28 @@ HERO_BUTTONS = {
     'secondary': {'title': 'آشنایی با کانون', 'url': '/#about'},
 }
 
+HERO_SLIDER_DEFAULTS = {
+    'autoplay': True, 'duration': 6, 'transition': 'fade',
+    'arrows': True, 'indicators': True,
+}
+
+
+def hero_slide_from_legacy(hero):
+    buttons = hero.get('buttons', HERO_BUTTONS)
+    return {
+        'id': 'slide-1',
+        **({'image': hero['image']} if hero.get('image') else {}),
+        'mobile_image': '', 'title': '', 'subtitle': '',
+        'description': hero.get('description', ''),
+        'buttons': [
+            {'id': key, 'title': value.get('title', ''), 'url': value.get('url', ''),
+             'style': 'gold' if key == 'primary' else 'outline', 'enabled': True}
+            for key, value in buttons.items()
+        ],
+        'alignment': 'center', 'desktop_focus': 'center', 'mobile_focus': 'center',
+        'text_color': '#ffffff', 'overlay': 0.55, 'enabled': True,
+    }
+
 
 def defaults():
     return {
@@ -59,11 +81,11 @@ def defaults():
             'phone': '۰۹۱۳۳۸۹۹۸۶۵', 'phone_url': 'tel:+989133899865', 'email': '', 'socials': [],
             'copyright': 'تمام حقوق این سایت متعلق به کانون معرفت است.',
         },
-        'homepage': [dict(id=key, title=title, enabled=True, **({'buttons': deepcopy(HERO_BUTTONS)} if key == 'hero' else {}), **({'description': HOME_DESCRIPTIONS[key]} if key in HOME_DESCRIPTIONS else {}), **({'count': 4 if key == 'gallery' else 2} if key in {'news', 'programs', 'gallery'} else {})) for key, title in HOME],
+        'homepage': [dict(id=key, title=title, enabled=True, **({'buttons': deepcopy(HERO_BUTTONS), 'slider': deepcopy(HERO_SLIDER_DEFAULTS), 'slides': [hero_slide_from_legacy({'description': HOME_DESCRIPTIONS['hero'], 'buttons': HERO_BUTTONS})]} if key == 'hero' else {}), **({'description': HOME_DESCRIPTIONS[key]} if key in HOME_DESCRIPTIONS and key != 'hero' else {}), **({'count': 4 if key == 'gallery' else 2} if key in {'news', 'programs', 'gallery'} else {})) for key, title in HOME],
     }
 
 
-def template_settings(instance=None):
+def template_settings(instance=None, include_runtime_urls=False):
     result = defaults()
     if instance:
         for key in result:
@@ -75,9 +97,15 @@ def template_settings(instance=None):
                 section.setdefault('description', HOME_DESCRIPTIONS[section['id']])
             if section['id'] == 'hero':
                 section.setdefault('buttons', deepcopy(HERO_BUTTONS))
+                section.setdefault('slider', deepcopy(HERO_SLIDER_DEFAULTS))
+                section.setdefault('slides', [hero_slide_from_legacy(section)])
     result['header_logo'] = instance.header_logo.url if instance and instance.header_logo else static('frontend/brand.svg')
     result['footer_logo'] = instance.footer_logo.url if instance and instance.footer_logo else static('frontend/brand.svg')
     hero = next((section for section in result['homepage'] if section['id'] == 'hero'), {})
+    if include_runtime_urls:
+        for slide in hero.get('slides', []):
+            slide['image_url'] = default_storage.url(slide['image']) if slide.get('image') else ''
+            slide['mobile_image_url'] = default_storage.url(slide['mobile_image']) if slide.get('mobile_image') else ''
     result['default_hero_image'] = static('frontend/mosque-hero.webp')
     result['hero_image'] = default_storage.url(hero['image']) if hero.get('image') else result['default_hero_image']
     return result
@@ -216,6 +244,64 @@ class HeroButtonsSerializer(StrictSerializer):
     secondary = HeroButtonSerializer()
 
 
+class HeroSlideButtonSerializer(StrictSerializer):
+    id = serializers.RegexField(r'^[a-z][a-z0-9_-]{0,31}$')
+    title = serializers.CharField(max_length=60, allow_blank=True)
+    url = serializers.CharField(max_length=500, allow_blank=True)
+    style = serializers.ChoiceField(choices=['gold', 'outline', 'text'])
+    enabled = serializers.BooleanField()
+
+    def validate(self, data):
+        if data['url']:
+            safe_url(data['url'])
+        if data['enabled'] and (not data['title'] or not data['url']):
+            raise serializers.ValidationError('Ù…ØªÙ† Ùˆ Ù„ÛŒÙ†Ú© Ø¯Ú©Ù…Ù‡ ÙØ¹Ø§Ù„ Ø§Ù„Ø²Ø§Ù…ÛŒ Ø§Ø³Øª.')
+        if '<' in data['title'] or '>' in data['title']:
+            raise serializers.ValidationError('Ù…ØªÙ† Ø¯Ú©Ù…Ù‡ Ù…Ø¹ØªØ¨Ø± Ù†ÛŒØ³Øª.')
+        return data
+
+
+class HeroSlideSerializer(StrictSerializer):
+    id = serializers.RegexField(r'^[a-z][a-z0-9_-]{0,63}$')
+    image = serializers.RegexField(r'^appearance/hero/(?:slides/)?[a-f0-9]{32}\.(jpg|jpeg|png|webp)$', required=False, allow_blank=True)
+    mobile_image = serializers.RegexField(r'^appearance/hero/slides/[a-f0-9]{32}\.(jpg|jpeg|png|webp)$', required=False, allow_blank=True)
+    title = serializers.CharField(max_length=160, allow_blank=True)
+    subtitle = serializers.CharField(max_length=200, allow_blank=True)
+    description = serializers.CharField(max_length=500, allow_blank=True)
+    buttons = HeroSlideButtonSerializer(many=True, max_length=4)
+    alignment = serializers.ChoiceField(choices=['right', 'center', 'left'])
+    desktop_focus = serializers.RegexField(r'^(?:[0-9]{1,3}%|center|left|right|top|bottom)$')
+    mobile_focus = serializers.RegexField(r'^(?:[0-9]{1,3}%|center|left|right|top|bottom)$')
+    text_color = serializers.RegexField(r'^#[0-9a-fA-F]{6}$')
+    overlay = serializers.FloatField(min_value=0, max_value=1)
+    enabled = serializers.BooleanField()
+
+    def validate(self, data):
+        for value in (data['title'], data['subtitle'], data['description']):
+            if '<' in value or '>' in value:
+                raise serializers.ValidationError('Ù…ØªÙ† Ø§Ø³Ù„Ø§ÛŒØ¯ Ù…Ø¹ØªØ¨Ø¨Ø± Ù†ÛŒØ³Øª.')
+        unique_ids(data['buttons'])
+        return data
+
+
+class HeroSliderSerializer(StrictSerializer):
+    autoplay = serializers.BooleanField()
+    duration = serializers.IntegerField(min_value=2, max_value=30)
+    transition = serializers.ChoiceField(choices=['fade', 'slide'])
+    arrows = serializers.BooleanField()
+    indicators = serializers.BooleanField()
+
+
+class HeroSlidesSerializer(serializers.ListSerializer):
+    child = HeroSlideSerializer()
+
+    def validate(self, items):
+        if not items:
+            raise serializers.ValidationError('Ø­Ø¯Ø§Ù‚Ù„ ÛŒÚ© Ø§Ø³Ù„Ø§ÛŒØ¯ Ù„Ø§Ø²Ù… Ø§Ø³Øª.')
+        unique_ids(items)
+        return items
+
+
 class HomeSectionSerializer(StrictSerializer):
     id = serializers.ChoiceField(choices=[key for key, _ in HOME])
     title = serializers.CharField(max_length=100)
@@ -224,12 +310,16 @@ class HomeSectionSerializer(StrictSerializer):
     description = serializers.CharField(max_length=400, allow_blank=True, required=False)
     image = serializers.RegexField(r'^appearance/hero/[a-f0-9]{32}\.(jpg|jpeg|png|webp)$', required=False)
     buttons = HeroButtonsSerializer(required=False)
+    slider = HeroSliderSerializer(required=False)
+    slides = HeroSlidesSerializer(required=False)
 
     def validate(self, data):
         if 'image' in data and data['id'] != 'hero':
             raise serializers.ValidationError('تصویر بنر فقط برای بخش اصلی مجاز است.')
         if 'buttons' in data and data['id'] != 'hero':
             raise serializers.ValidationError('دکمه‌های بنر فقط برای بخش اصلی مجاز هستند.')
+        if ('slider' in data or 'slides' in data) and data['id'] != 'hero':
+            raise serializers.ValidationError('Hero slider settings are only allowed for the hero section.')
         if 'description' in data and (data['id'] not in HOME_DESCRIPTIONS or '<' in data['description'] or '>' in data['description']):
             raise serializers.ValidationError('توضیح بخش معتبر نیست.')
         if data['id'] in {'news', 'programs', 'gallery'}:
