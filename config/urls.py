@@ -4,6 +4,7 @@ from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from frontend.views import ManagementView
+from frontend.media_views import public_media
 from sitecontent.appearance_views import HomepageOrderView
 
 
@@ -20,6 +21,7 @@ urlpatterns = [
     path('api-auth/', include('rest_framework.urls')),
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
     path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
+    path('media/<path:name>', public_media, name='public-media'),
     path('', include('frontend.urls')),
 ]
 if settings.DEBUG:
