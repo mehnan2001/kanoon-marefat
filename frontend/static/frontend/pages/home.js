@@ -39,7 +39,7 @@ function bindHero(root) {
   const slides = [...slider.querySelectorAll('.hero-slide')];
   if(slides.length < 2) return ()=>{};
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let current = 0, timer = null, paused = false, touchStart = 0;
+  let current = 0, timer = null, paused = false, touchStart = 0, swiping = false;
   const show = index => {
     current = (index + slides.length) % slides.length;
     slides.forEach((slide, position) => {
@@ -59,8 +59,9 @@ function bindHero(root) {
   slider.addEventListener('mouseenter', interact);
   slider.addEventListener('focusin', interact);
   slider.addEventListener('keydown', event => { if(event.key === 'ArrowLeft') { interact(); show(current + 1); } if(event.key === 'ArrowRight') { interact(); show(current - 1); } });
-  slider.addEventListener('touchstart', event => { touchStart = event.changedTouches[0].clientX; interact(); }, {passive:true});
-  slider.addEventListener('touchend', event => { const delta = event.changedTouches[0].clientX - touchStart; if(Math.abs(delta) > 40) show(current + (delta < 0 ? 1 : -1)); }, {passive:true});
+  slider.addEventListener('click', event => { if(swiping && event.target.closest('.hero-slide-image-link')) { event.preventDefault(); event.stopPropagation(); } swiping = false; }, true);
+  slider.addEventListener('touchstart', event => { touchStart = event.changedTouches[0].clientX; swiping = false; interact(); }, {passive:true});
+  slider.addEventListener('touchend', event => { const delta = event.changedTouches[0].clientX - touchStart; if(Math.abs(delta) > 40) { swiping = true; show(current + (delta < 0 ? 1 : -1)); } }, {passive:true});
   const onVisibility = () => { if(document.hidden) stop(); else start(); };
   document.addEventListener('visibilitychange', onVisibility);
   start();

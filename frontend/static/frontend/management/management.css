@@ -1937,6 +1937,13 @@ body.management-body {
   display: grid;
   gap: 12px;
 }
+.hero-slide-item {
+  border: 1px solid #dfe6d4;
+  border-radius: 11px;
+  background: #fffefa;
+  overflow: hidden;
+  min-width: 0;
+}
 .hero-slide-card {
   padding: 0;
   overflow: hidden;
@@ -1991,7 +1998,7 @@ body.management-body {
 .hero-buttons-heading small { color: #9aa689; font-size: 10px; }
 .hero-buttons-editor { display: grid; gap: 10px; }
 .hero-buttons-list { display: grid; gap: 8px; }
-.hero-button-row { display: grid; grid-template-columns: 18px minmax(100px, 1fr) minmax(150px, 1.3fr) 90px auto auto auto; align-items: center; gap: 7px; padding: 9px; border: 1px solid #e1e7d8; border-radius: 9px; background: #fff; }
+.hero-button-row { display: grid; grid-template-columns: 18px minmax(100px, 1fr) minmax(150px, 1.3fr) 90px 90px auto auto auto; align-items: center; gap: 7px; padding: 9px; border: 1px solid #e1e7d8; border-radius: 9px; background: #fff; }
 .hero-button-row input:not([type=checkbox]), .hero-button-row select { width: 100%; min-width: 0; min-height: 38px; padding: 7px; border: 1px solid #e0e6d5; border-radius: 6px; background: #fffefa; font: inherit; font-size: 11px; }
 .hero-button-row label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 10px; color: #708067; }
 .hero-button-row button { min-width: 34px; min-height: 34px; }
@@ -2016,6 +2023,15 @@ body.management-body {
   .hero-button-row [data-button-remove], .hero-button-row [data-button-up], .hero-button-row [data-button-down] { grid-row: 3; }
   .hero-button-row [data-button-remove] { grid-column: 1 / -1; justify-self: start; }
 }
+
+/* Final Hero editor overrides: keep collapsed slide summaries visible despite the generic builder-card rules. */
+#hero-slider-settings{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:14px}
+#hero-slider-settings>.switch-row{display:flex;align-items:center;justify-content:space-between;min-width:0;padding:12px 14px;border:1px solid #e4e8dc;border-radius:9px;background:#fffefa}
+#hero-slider-settings>.form-field{margin:0}
+.hero-slide-card:not(.is-open)>.hero-slide-summary{display:flex}
+.hero-slide-card>.hero-slide-summary{width:100%;box-sizing:border-box}
+.hero-slide-card .hero-slide-summary .hero-slide-toggle,.hero-slide-card .hero-slide-summary .hero-slide-delete{flex:0 0 auto;white-space:nowrap}
+@media(max-width:720px){#hero-slider-settings{grid-template-columns:1fr}.hero-slide-summary{align-items:flex-start}.hero-slide-summary strong{overflow-wrap:anywhere}}
 
 /* Narrow management layouts: keep controls usable without clipping the page. */
 .management-menu,

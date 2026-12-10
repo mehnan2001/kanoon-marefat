@@ -45,7 +45,7 @@ def hero_slide_from_legacy(hero):
     return {
         'id': 'slide-1',
         **({'image': hero['image']} if hero.get('image') else {}),
-        'mobile_image': '', 'title': '', 'subtitle': '',
+        'mobile_image': '', 'image_link': '', 'image_link_target': '_self', 'title': '', 'subtitle': '',
         'description': hero.get('description', ''),
         'buttons': [
             {'id': key, 'title': value.get('title', ''), 'url': value.get('url', ''),
@@ -249,7 +249,18 @@ class HeroSlideButtonSerializer(StrictSerializer):
     title = serializers.CharField(max_length=60, allow_blank=True)
     url = serializers.CharField(max_length=500, allow_blank=True)
     style = serializers.ChoiceField(choices=['gold', 'outline', 'text'])
+    target = serializers.ChoiceField(choices=['_self', '_blank'], required=False)
     enabled = serializers.BooleanField()
+    # Kept for backward compatibility with already stored slide data; no longer exposed in UI.
+    desktop_x = serializers.IntegerField(min_value=0, max_value=100, required=False, allow_null=True)
+    desktop_y = serializers.IntegerField(min_value=0, max_value=100, required=False, allow_null=True)
+    mobile_x = serializers.IntegerField(min_value=0, max_value=100, required=False, allow_null=True)
+    mobile_y = serializers.IntegerField(min_value=0, max_value=100, required=False, allow_null=True)
+    size = serializers.ChoiceField(choices=['small', 'medium', 'large'], required=False)
+    text_color = serializers.RegexField(r'^#[0-9a-fA-F]{6}$', required=False, allow_null=True)
+    background_color = serializers.RegexField(r'^#[0-9a-fA-F]{6}$', required=False, allow_null=True)
+    border_color = serializers.RegexField(r'^#[0-9a-fA-F]{6}$', required=False, allow_null=True)
+    border_radius = serializers.IntegerField(min_value=0, max_value=32, required=False, allow_null=True)
 
     def validate(self, data):
         if data['url']:
@@ -275,12 +286,16 @@ class HeroSlideSerializer(StrictSerializer):
     text_color = serializers.RegexField(r'^#[0-9a-fA-F]{6}$')
     overlay = serializers.FloatField(min_value=0, max_value=1)
     enabled = serializers.BooleanField()
+    image_link = serializers.CharField(max_length=500, allow_blank=True, required=False)
+    image_link_target = serializers.ChoiceField(choices=['_self', '_blank'], required=False)
 
     def validate(self, data):
         for value in (data['title'], data['subtitle'], data['description']):
             if '<' in value or '>' in value:
                 raise serializers.ValidationError('Ù…ØªÙ† Ø§Ø³Ù„Ø§ÛŒØ¯ Ù…Ø¹ØªØ¨Ø¨Ø± Ù†ÛŒØ³Øª.')
         unique_ids(data['buttons'])
+        if data.get('image_link'):
+            safe_url(data['image_link'])
         return data
 
 

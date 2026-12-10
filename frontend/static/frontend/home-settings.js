@@ -63,8 +63,21 @@ function renderHero(node, setting, fallbackImage) {
     const buttons = (slide.buttons || []).filter(button => button.enabled && button.title && button.url);
     const hasContent = Boolean(slide.title || slide.subtitle || slide.description || buttons.length);
     const style = button => button.style === 'gold' ? 'button-gold' : button.style === 'text' ? 'hero-text-button' : 'hero-outline';
-    return `<article class="hero-slide${index===0?' is-active':''}${hasContent?'':' hero-slide--empty'}" data-slide-index="${index}" tabindex="${index===0?'0':'-1'}" aria-hidden="${index===0?'false':'true'}" style="--hero-text-color:${esc(slide.text_color || '#ffffff')};--hero-overlay:${Math.max(0,Math.min(1,Number(slide.overlay ?? .55)))};--hero-desktop-focus:${esc(slide.desktop_focus || 'center')};--hero-mobile-focus:${esc(slide.mobile_focus || 'center')}"><picture class="hero-slide-media">${slide.mobile_image_url?`<source media="(max-width: 780px)" srcset="${esc(slide.mobile_image_url)}">`:''}<img src="${esc(slide.image_url || fallbackImage)}" alt="" loading="${index===0?'eager':'lazy'}" decoding="async"${index===0?' fetchpriority="high"':''}></picture><div class="container hero-slide-inner"><div class="mosque-hero-copy"${slide.alignment?` data-align="${esc(slide.alignment)}"`:''}>${slide.title?`<h1>${esc(slide.title)}</h1>`:''}${slide.subtitle?`<span class="mosque-hero-eyebrow">${esc(slide.subtitle)}</span>`:''}${slide.description?`<p>${esc(slide.description)}</p>`:''}${buttons.length?`<div class="mosque-hero-actions">${buttons.map(button=>`<a class="button ${style(button)}" href="${esc(button.url)}">${esc(button.title)}</a>`).join('')}</div>`:''}</div></div></article>`;
+    return `<article class="hero-slide${index===0?' is-active':''}${hasContent?'':' hero-slide--empty'}" data-slide-index="${index}" tabindex="${index===0?'0':'-1'}" aria-hidden="${index===0?'false':'true'}" style="--hero-text-color:${esc(slide.text_color || '#ffffff')};--hero-overlay:${Math.max(0,Math.min(1,Number(slide.overlay ?? .55)))};--hero-desktop-focus:${esc(slide.desktop_focus || 'center')};--hero-mobile-focus:${esc(slide.mobile_focus || 'center')}"><picture class="hero-slide-media">${slide.mobile_image_url?`<source media="(max-width: 780px)" srcset="${esc(slide.mobile_image_url)}">`:''}<img src="${esc(slide.image_url || fallbackImage)}" alt="" loading="${index===0?'eager':'lazy'}" decoding="async"${index===0?' fetchpriority="high"':''}></picture><div class="container hero-slide-inner"><div class="mosque-hero-copy"${slide.alignment?` data-align="${esc(slide.alignment)}"`:''}>${slide.title?`<h1>${esc(slide.title)}</h1>`:''}${slide.subtitle?`<span class="mosque-hero-eyebrow">${esc(slide.subtitle)}</span>`:''}${slide.description?`<p>${esc(slide.description)}</p>`:''}${buttons.length?`<div class="mosque-hero-actions">${buttons.map(button=>`<a class="button ${style(button)}" href="${esc(button.url)}"${button.target==='_blank'?' target="_blank" rel="noopener noreferrer"':''}>${esc(button.title)}</a>`).join('')}</div>`:''}</div></div></article>`;
   }).join('');
+  track.querySelectorAll('.hero-slide').forEach((slide, slideIndex) => {
+    const link = active[slideIndex].image_link;
+    if (!link) return;
+    const picture = slide.querySelector('.hero-slide-media');
+    if (!picture) return;
+    const anchor = document.createElement('a');
+    anchor.className = 'hero-slide-image-link';
+    anchor.href = link;
+    anchor.target = active[slideIndex].image_link_target === '_blank' ? '_blank' : '_self';
+    if (anchor.target === '_blank') anchor.rel = 'noopener noreferrer';
+    picture.replaceWith(anchor);
+    anchor.appendChild(picture);
+  });
   if(slider.arrows && active.length>1) track.insertAdjacentHTML('beforeend','<button class="hero-control hero-prev" type="button" aria-label="اسلاید قبلی">‹</button><button class="hero-control hero-next" type="button" aria-label="اسلاید بعدی">›</button>');
   if(slider.indicators && active.length>1) track.insertAdjacentHTML('beforeend',`<div class="hero-indicators" role="tablist" aria-label="اسلایدهای Hero">${active.map((_,index)=>`<button type="button" role="tab" aria-label="اسلاید ${index+1}" aria-selected="${index===0}" data-hero-indicator="${index}"></button>`).join('')}</div>`);
   node.replaceChildren(track);
