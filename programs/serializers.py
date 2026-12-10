@@ -39,6 +39,11 @@ class FormDefinitionWriteSerializer(serializers.Serializer):
 
 class ProgramSerializer(serializers.ModelSerializer):
     group_capacities = serializers.SerializerMethodField()
+    description_html = serializers.SerializerMethodField()
+
+    def get_description_html(self, obj) -> str:
+        from .description import render_description
+        return render_description(obj.description)
 
     def get_group_capacities(self,obj) -> dict:
         from .capacity import group_capacities
@@ -127,7 +132,7 @@ class ProgramSerializer(serializers.ModelSerializer):
         fields = ['prevent_duplicate_national_id','min_age','max_age','women_min_age','women_max_age','men_min_age','men_max_age','registration_enabled','capacity_mode','women_enabled','men_enabled','women_capacity','men_capacity','group_capacities','id', 'title', 'kind', 'description', 'category', 'poster', 'number_of_sessions',
                   'age_group', 'status', 'registration_open', 'login_required', 'registration_starts_at',
                   'registration_ends_at', 'capacity', 'price', 'requires_initial_approval', 'fields', 'created_at', 'updated_at',
-                  'starts_at', 'venue', 'instructor', 'schedule', 'active_registration_count', 'remaining_capacity', 'registration_state', 'is_nearest_upcoming','form_constraints','form_revision','legacy_identity_fields']
+                  'starts_at', 'venue', 'instructor', 'schedule', 'description_html', 'active_registration_count', 'remaining_capacity', 'registration_state', 'is_nearest_upcoming','form_constraints','form_revision','legacy_identity_fields']
         read_only_fields = ['created_at', 'updated_at','legacy_identity_fields']
 
     def validate(self, attrs):

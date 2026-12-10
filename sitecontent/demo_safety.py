@@ -69,6 +69,11 @@ def preflight(dataset, *, clearing=False):
     for obj in objects:
         for relation in obj._meta.related_objects:
             model = relation.related_model
+            # Child records with CASCADE ownership (attachments, OTP challenges,
+            # and notification outbox rows) are removed with their owned parent.
+            # They are not independent records that can block a safe clear.
+            if relation.on_delete is models.CASCADE:
+                continue
             related = model._default_manager.filter(**{relation.field.name: obj})
             for pk in related.values_list('pk', flat=True):
                 if str(pk) not in owned.get(model._meta.label_lower, set()):

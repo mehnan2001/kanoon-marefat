@@ -10,3 +10,4 @@ python-dotenv==1.1.0
 tzdata==2025.2
 praytimes==2.3.2
 jdatetime>=5.2,<6
+Markdown>=3.7,<4

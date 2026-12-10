@@ -42,7 +42,7 @@ class ManagementAPITests(MediaAPITestCase):
     def test_staff_filters_and_search_do_not_expand_user_scope(self):
         self.as_staff()
         self.assertEqual(self.client.get(reverse('registration-list')+'?status=confirmed').data['count'],0)
-        self.assertEqual(self.client.get(reverse('registration-list')+'?search=Student').data['count'],1)
+        self.assertEqual(self.client.get(reverse('registration-list')+f'?search={self.registration.tracking_code}').data['count'],1)
         self.assertEqual(self.client.get(reverse('registration-list')+'?program=invalid').status_code,400)
         self.assertEqual(self.client.get(reverse('payment-list')+'?status=pending&search=Student').data['count'],1)
         self.assertEqual(self.client.get(reverse('payment-list')+'?status=approved').data['count'],0)

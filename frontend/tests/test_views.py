@@ -1,8 +1,8 @@
-from django.test import SimpleTestCase
+from django.test import TestCase
 from django.urls import reverse
 
 
-class FrontendRoutesTests(SimpleTestCase):
+class FrontendRoutesTests(TestCase):
     def test_public_routes_serve_application_shell(self):
         paths=['/', '/programs/', '/programs/1/', '/programs/1/register/', '/news/', '/news/1/',
                '/gallery/', '/login/', '/signup/', '/track/', '/account/', '/registrations/11111111-1111-4111-8111-111111111111/']

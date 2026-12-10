@@ -7,9 +7,29 @@ from django.urls import reverse
 
 from core.testing import MediaAPITestCase
 from programs.models import Program, FormField
+from programs.description import render_description
 
 
 class ProgramTests(MediaAPITestCase):
+    def test_description_markdown_is_rendered_and_sanitized_without_mutating_source(self):
+        source = '# عنوان\n\n**متن مهم**\n\n- مورد اول\n- مورد دوم\n\n[پیوند](https://example.com)\n\n<script>alert(1)</script> [ناامن](javascript:alert(1))'
+        program = Program.objects.create(title='Markdown', description=source, status='published')
+        response = self.client.get(reverse('program-detail', args=[program.pk]))
+        html = response.data['description_html']
+        self.assertIn('<h1>عنوان</h1>', html)
+        self.assertIn('<strong>متن مهم</strong>', html)
+        self.assertIn('<ul>', html)
+        self.assertIn('href="https://example.com"', html)
+        self.assertNotIn('<script', html)
+        self.assertNotIn('javascript:', html)
+        program.refresh_from_db()
+        self.assertEqual(program.description, source)
+
+    def test_plain_description_remains_readable(self):
+        html = render_description('پاراگراف اول\n\nپاراگراف دوم')
+        self.assertIn('<p>پاراگراف اول</p>', html)
+        self.assertIn('<p>پاراگراف دوم</p>', html)
+
     def test_visibility_and_staff_form_builder(self):
         program = Program.objects.create(title='Camp', description='Text', kind='camp', status='published')
         Program.objects.create(title='Draft', description='Secret')

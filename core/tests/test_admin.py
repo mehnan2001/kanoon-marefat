@@ -34,14 +34,16 @@ class AdminTests(MediaAPITestCase):
     def test_admin_program_inline_form_creates_program_and_dynamic_field(self):
         response = self.client.post(reverse('admin:programs_program_add'), {
             'title': 'Test camp', 'kind': 'camp', 'description': 'Text', 'status': 'published',
-            'registration_open': 'on', 'price': '0',
-            'fields-TOTAL_FORMS': '1', 'fields-INITIAL_FORMS': '0', 'fields-MIN_NUM_FORMS': '0', 'fields-MAX_NUM_FORMS': '1000',
-            'fields-0-key': 'diet', 'fields-0-label': 'Diet', 'fields-0-kind': 'select', 'fields-0-required': 'on',
-            'fields-0-choices': '["normal", "vegetarian"]', 'fields-0-position': '0', '_save': 'Save',
+            'registration_open': 'on', 'price': '0', 'capacity_mode': 'shared',
+            'fields-TOTAL_FORMS': '2', 'fields-INITIAL_FORMS': '0', 'fields-MIN_NUM_FORMS': '0', 'fields-MAX_NUM_FORMS': '1000',
+            'fields-0-key': 'mobile', 'fields-0-label': 'Mobile', 'fields-0-kind': 'phone', 'fields-0-required': 'on',
+            'fields-0-system_role': 'registrant_mobile', 'fields-0-position': '0',
+            'fields-1-key': 'diet', 'fields-1-label': 'Diet', 'fields-1-kind': 'select', 'fields-1-required': 'on',
+            'fields-1-choices': '["normal", "vegetarian"]', 'fields-1-position': '1', '_save': 'Save',
         }, format='multipart')
         self.assertEqual(response.status_code, 302)
         program = Program.objects.get()
-        self.assertEqual(program.fields.get().key, 'diet')
+        self.assertEqual(set(program.fields.values_list('key', flat=True)), {'mobile', 'diet'})
 
     def test_api_discovery_and_schema_are_public(self):
         self.client.logout()

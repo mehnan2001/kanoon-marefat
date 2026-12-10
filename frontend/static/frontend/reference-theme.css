@@ -401,6 +401,102 @@ body { background:var(--paper); line-height:1.9; }
   .registration-status-page .panel { padding:22px; }
   .track-layout>.panel { padding:26px 22px; }
 }
+
+/* Program detail: focused, editorial layout. */
+.program-detail {
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+  gap: 30px;
+  align-items: start;
+}
+.program-detail-main { min-width: 0; }
+.program-detail .detail-sidebar { position: sticky; top: 98px; min-width: 0; }
+.program-detail-hero { margin-bottom: 22px; }
+.program-detail .detail-cover {
+  height: clamp(300px, 42vw, 480px);
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: 0 12px 30px #123c4a0d;
+}
+.program-detail .detail-cover img { object-fit: contain; padding: 10px; }
+.program-detail .program-description { padding: clamp(24px, 3vw, 38px); }
+.program-description > h1 { color: var(--navy); font-size: 0; line-height: 1.4; margin: 0 0 18px; }
+.program-description > h1::after { content: 'درباره برنامه'; display: block; color: var(--navy); font-size: clamp(22px, 2.2vw, 29px); line-height: 1.5; }
+.detail-lead { color: var(--muted); font-size: 14px; margin: 0 0 24px; }
+.program-detail .detail-description { color: var(--ink); font-size: 16px; line-height: 2.15; white-space: normal; }
+.detail-description > :first-child { margin-top: 0; }
+.detail-description > :last-child { margin-bottom: 0; }
+.detail-description h1, .detail-description h2, .detail-description h3, .detail-description h4 { color: var(--navy); line-height: 1.65; margin: 20px 0 7px; }
+.detail-description p { margin: 0 0 11px; }
+.detail-description ul, .detail-description ol { margin: 8px 0 14px; padding-inline-start: 24px; }
+.detail-description li { margin: 3px 0; }
+.detail-description a { color: var(--green); text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 3px; }
+.detail-description blockquote { margin: 20px 0; padding: 12px 18px; border-inline-start: 3px solid var(--gold); background: #f8f6f1; color: var(--muted); border-radius: 8px; }
+.detail-description img { max-width: 100%; height: auto; border-radius: 12px; }
+.summary-heading { display: grid; gap: 8px; }
+.summary-heading .section-kicker { margin: 0; }
+.summary-heading .section-kicker { font-size: 0; }
+.summary-heading .section-kicker::after { content: 'اطلاعات ثبت‌نام'; font-size: 12px; }
+.summary-program-title { display: none; }
+.summary-program-title { font-size: 23px; line-height: 1.65; margin: 0; }
+.summary-price { display: flex; align-items: end; justify-content: space-between; gap: 12px; padding: 18px 0 8px; border-bottom: 1px solid var(--line); color: var(--muted); }
+.summary-price strong { color: var(--green); font-size: 31px; line-height: 1.3; }
+.summary-price strong small { font-size: 12px; }
+.program-summary .schedule-facts { margin-top: 12px; }
+.program-summary .facts { margin-block: 14px; }
+.program-summary .facts > div { align-items: center; padding: 11px 0; }
+.program-summary .facts dt { display: inline-flex; align-items: center; gap: 7px; }
+.program-summary .facts dt svg { width: 17px; height: 17px; color: var(--gold); }
+.program-summary .facts dd { font-weight: 650; }
+.program-summary .capacity-note { margin: 12px 0; }
+.summary-cta { min-height: 54px; font-size: 15px; box-shadow: 0 8px 18px #064b4520; }
+.tracking-prompt { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; padding: 13px 15px; border: 1px solid var(--line); border-radius: 12px; color: var(--green); background: #fffdf9; font-size: 13px; }
+.tracking-prompt svg { width: 18px; height: 18px; }
+.tracking-prompt span { margin-inline-start: auto; }
+.section-heading { margin-bottom: 18px; }
+.section-heading .section-kicker { margin-bottom: 4px; }
+.section-heading h2 { margin: 0; }
+.pre-registration .muted { margin-top: -6px; }
+.pre-registration .section-heading h2 { font-size: 0; }
+.pre-registration .section-heading h2::after { content: 'مدارک موردنیاز'; font-size: 24px; }
+.requirements-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0; margin: 18px 0 0; list-style: none; }
+.requirements-list li { display: flex; align-items: flex-start; gap: 10px; min-width: 0; padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: #fffdf9; color: var(--ink); }
+.requirements-list svg { width: 19px; height: 19px; flex: 0 0 auto; color: var(--green); margin-top: 2px; }
+.requirements-list span { min-width: 0; overflow-wrap: anywhere; }
+.requirements-list small { display: block; color: var(--muted); font-size: 11px; margin-top: 3px; }
+.program-steps ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; padding: 0; margin: 8px 0 0; list-style: none; }
+.program-steps li { position: relative; display: block; min-width: 0; padding: 0; }
+.program-steps li:not(:last-child)::after { content: ''; position: absolute; inset-inline-start: 29px; inset-inline-end: -14px; top: 14px; height: 1px; background: var(--line); }
+.step-number { position: relative; z-index: 1; display: grid; place-items: center; flex: 0 0 29px; width: 29px; height: 29px; border-radius: 50%; background: var(--green); color: white; font-size: 12px; }
+.program-steps h3 { display: flex; align-items: center; gap: 7px; margin: 9px 0 3px; color: var(--navy); font-size: 15px; }
+.program-steps h3 svg { width: 17px; height: 17px; color: var(--gold); }
+.program-steps p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.9; }
+@media (max-width: 900px) {
+  .program-detail { grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; }
+  .program-detail .detail-sidebar { top: 86px; }
+}
+@media (max-width: 780px) {
+  .program-detail { grid-template-columns: 1fr; gap: 18px; }
+  .program-detail .detail-sidebar { position: static; order: -1; }
+  .program-detail-main { display: contents; }
+  .program-detail-hero { order: 0; }
+  .program-detail .detail-sidebar { order: 1; }
+  .program-detail-main .pre-registration { order: 2; }
+  .program-detail-main .program-steps { order: 3; }
+  .program-detail .program-description { order: 4; }
+  .program-detail .detail-cover { height: min(112vw, 430px); }
+  .program-detail .program-description { padding: 22px 18px; }
+  .program-description > h1 { margin-bottom: 14px; }
+  .program-description > h1::after { font-size: 23px; }
+  .program-detail .detail-description { font-size: 15px; line-height: 2.05; }
+  .program-summary { padding: 22px 18px; }
+  .requirements-list { grid-template-columns: 1fr; }
+  .program-steps ol { grid-template-columns: 1fr; gap: 0; }
+  .program-steps li { display: flex; gap: 12px; padding-bottom: 16px; }
+  .program-steps li:last-child { padding-bottom: 0; }
+  .program-steps li:not(:last-child)::after { inset-inline-start: 14px; inset-inline-end: auto; top: 29px; bottom: 0; width: 1px; height: auto; }
+  .program-steps h3 { margin-top: 0; font-size: 15px; }
+}
 /* Registration and tracking: one action-led layout, shared with the site palette. */
 .outcome-symbol{display:flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:50%;background:#e7efea;color:#064b45;margin-bottom:14px}.outcome-symbol svg{width:27px;height:27px}.outcome-rejected .outcome-symbol,.outcome-cancelled .outcome-symbol{color:#9b3840;background:#f9e8e7}.outcome-needs_correction .outcome-symbol,.outcome-awaiting_receipt .outcome-symbol{color:#7b5a24;background:#fcf0d7}
 .tracking-reference{padding-top:22px;margin-top:24px;border-top:1px solid #e2dfd4}.tracking-reference .tracking-code{display:block;font-size:1.65rem;letter-spacing:.12em;margin:10px 0;overflow-wrap:anywhere}.tracking-reference .hint{font-size:.9rem}.tracking-reference a{display:block;margin-top:14px}
