@@ -3,7 +3,7 @@ import { fromPersianDate, toPersianDate } from './persian-date.js';
 import { api } from './api.js';
 import { ageText } from './program-presentation.js';
 import { e, normalizeDigits } from './ui.js';
-import { clearFieldErrors, fieldError } from './form-feedback.js';
+import { clearFieldErrors, clearFieldError, fieldError } from './form-feedback.js';
 import { errorMessage } from './api.js';
 
 export const DISPLAY_KINDS=new Set(['page_break','section_heading','static_text','rules','divider']);
@@ -109,7 +109,7 @@ export function bindForm(form,program,{preview=false,onSubmit}={}) {
   }
   async function issue(descriptor) {
     const {field,base}=descriptor, value=valueOf(descriptor), rules=field.validation || {}, node=controls(descriptor)[0];
-    if(field.kind==='acceptance') return field.required && value!==true ? 'برای ادامه باید قوانین را بپذیرید.' : '';
+    if(field.kind==='acceptance') return field.required && value!==true ? 'برای ادامه ثبت‌نام، ابتدا باید قوانین و مقررات را بپذیرید.' : '';
     const empty=value===null || value==='' || (Array.isArray(value) && !value.length);
     if(empty && field.kind==='file' && program.retained_files?.[field.key]) return '';
     if(empty) return field.required || field.system_role==='registrant_mobile' || (field.system_role==='birth_date' && ageRequiredForProgram(program,form.elements.registration_group?.value || program.selected_group || '')) ? 'تکمیل این فیلد الزامی است.' : '';
@@ -252,5 +252,6 @@ export function bindForm(form,program,{preview=false,onSubmit}={}) {
   };
   updateAgeHint();
   form.addEventListener('change',groupChange);
+  form.addEventListener('change',event=>{const control=event.target.closest('[name]'); if(control && control.checked && control.name.startsWith('answer_')) clearFieldError(form,control.name);});
   return () => { disposed=true; form.removeEventListener('submit',submit); form.removeEventListener('click',click); form.removeEventListener('change',groupChange); };
 }

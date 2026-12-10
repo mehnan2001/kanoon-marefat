@@ -16,7 +16,7 @@ export function clearFieldErrors(form) {
 export function fieldError(form,name,message) {
   const controls=[...form.querySelectorAll(`[name="${CSS.escape(name)}"]`)];
   if(!controls.length) return false;
-  const wrapper=controls[0].closest('.form-field');
+  const wrapper=controls[0].closest('.form-field,.rules-acceptance');
   if(!wrapper) return false;
   let error=wrapper.querySelector('[data-field-error]');
   if(!error) {
@@ -26,6 +26,17 @@ export function fieldError(form,name,message) {
   error.textContent=message;
   controls.forEach(control => { control.setAttribute('aria-invalid','true'); control.setAttribute('aria-describedby',[(control.getAttribute('aria-describedby') || ''),error.id].filter(Boolean).join(' ')); });
   return true;
+}
+
+export function clearFieldError(form,name) {
+  const controls=[...form.querySelectorAll(`[name="${CSS.escape(name)}"]`)];
+  controls.forEach(control=>{
+    control.removeAttribute('aria-invalid');
+    const descriptions=(control.getAttribute('aria-describedby') || '').split(' ').filter(id=>id && !id.startsWith('error-'));
+    if(descriptions.length) control.setAttribute('aria-describedby',descriptions.join(' ')); else control.removeAttribute('aria-describedby');
+  });
+  const error=form.querySelector(`[data-field-error="${CSS.escape(name)}"]`);
+  error?.remove();
 }
 
 export function showFormError(form,error) {
