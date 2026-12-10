@@ -90,6 +90,25 @@ class AppearanceInfrastructureTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(len(next(item for item in response.data['homepage'] if item['id'] == 'hero')['slides']), 1)
 
+    def test_hero_slide_delete_is_independent_and_keeps_other_settings_and_files(self):
+        self.client.force_authenticate(self.manager)
+        data = defaults()
+        hero = next(item for item in data['homepage'] if item['id'] == 'hero')
+        hero['slides'][0]['image'] = 'appearance/hero/slides/0123456789abcdef0123456789abcdef.jpg'
+        hero['slides'].append({**deepcopy(hero['slides'][0]), 'id': 'slide-2', 'title': 'دوم'})
+        TemplateSettings.objects.create(pk=1, homepage=data['homepage'], header=data['header'], footer=data['footer'])
+        response = self.client.delete('/api/v1/appearance/homepage/hero-slide/?slide_id=slide-1')
+        self.assertEqual(response.status_code, 200, response.data)
+        stored = next(item for item in TemplateSettings.objects.get(pk=1).homepage if item['id'] == 'hero')
+        self.assertEqual([item['id'] for item in stored['slides']], ['slide-2'])
+        self.assertEqual(stored['slides'][0]['image'], 'appearance/hero/slides/0123456789abcdef0123456789abcdef.jpg')
+        self.assertEqual(TemplateSettings.objects.get(pk=1).header, data['header'])
+        self.assertEqual(self.client.delete('/api/v1/appearance/homepage/hero-slide/?slide_id=missing').status_code, 404)
+
+    def test_hero_slide_delete_requires_permission(self):
+        self.client.force_authenticate(get_user_model().objects.create_user(username='no-slide-delete', is_staff=True))
+        self.assertEqual(self.client.delete('/api/v1/appearance/homepage/hero-slide/?slide_id=slide-1').status_code, 403)
+
     def test_public_hero_exposes_legacy_slide_and_inactive_slides_without_defaults(self):
         data = defaults()
         hero = next(item for item in data['homepage'] if item['id'] == 'hero')
@@ -250,8 +269,28 @@ class AppearanceInfrastructureTests(TestCase):
         self.assertContains(response, 'نشانی تازه')
         self.assertNotContains(response, 'data-template-column="community"')
         self.assertContains(response, 'https://example.com/')
+        self.assertEqual(response.content.decode().count('id="contact"'), 1)
         footer['columns'][0]['links'][0]['url'] = 'javascript:alert(1)'
         self.assertEqual(self.client.patch('/api/v1/appearance/footer/', footer, format='json').status_code, 400)
+
+    def test_footer_supports_dynamic_columns_and_public_contact_socials(self):
+        self.client.force_authenticate(self.manager)
+        footer = deepcopy(defaults()['footer'])
+        footer['columns'] = [
+            {'id': f'column-{index}', 'title': f'ستون {index}', 'enabled': True, 'links': []}
+            for index in range(5)
+        ]
+        footer['address'] = 'نشانی مسجد'
+        footer['phone'] = '۰۹۱۲'
+        footer['phone_url'] = 'tel:+98912'
+        footer['socials'] = [{'id': 'social', 'title': 'شبکه', 'url': 'https://example.com/', 'enabled': True}]
+        response = self.client.patch('/api/v1/appearance/footer/', footer, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.client.force_authenticate(None)
+        page = self.client.get('/')
+        self.assertContains(page, 'نشانی مسجد')
+        self.assertContains(page, 'شبکه')
+        self.assertContains(page, 'data-template-column="column-4"')
 
     def test_footer_requires_appearance_permission(self):
         self.client.force_authenticate(get_user_model().objects.create_user(username='unprivileged', is_staff=True))

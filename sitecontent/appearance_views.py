@@ -11,6 +11,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import serializers
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -219,6 +220,28 @@ class HomepageHeroSlideImageView(AppearanceView):
         if not re.fullmatch(r'^[a-z][a-z0-9_-]{0,63}$', slide_id) or variant not in {'desktop', 'mobile'}:
             raise serializers.ValidationError('Ø´Ù†Ø§Ø³Ù‡ Ø§Ø³Ù„Ø§ÛŒØ¯ Ùˆ Ù†ÙˆØ¹ ØªØµÙˆÛŒØ± Ù…Ø¹ØªØ¨Ø¨Ø± Ù†ÛŒØ³Øª.')
         return self.update_image(slide_id, variant)
+
+
+class HomepageHeroSlideView(AppearanceView):
+    def delete(self, request):
+        slide_id = request.query_params.get('slide_id', '')
+        if not re.fullmatch(r'^[a-z][a-z0-9_-]{0,63}$', slide_id):
+            raise serializers.ValidationError('شناسه اسلاید معتبر نیست.')
+        with transaction.atomic():
+            obj, _ = TemplateSettings.objects.get_or_create(pk=1)
+            obj = TemplateSettings.objects.select_for_update().get(pk=1)
+            sections = strip_hero_runtime_urls(template_settings(obj)['homepage'])
+            hero = next(section for section in sections if section['id'] == 'hero')
+            slides = hero.get('slides', [])
+            if not any(item.get('id') == slide_id for item in slides):
+                raise NotFound('اسلاید موردنظر پیدا نشد.')
+            hero['slides'] = [item for item in slides if item.get('id') != slide_id]
+            serializer = SECTION_SERIALIZERS['homepage'](data=sections)
+            serializer.is_valid(raise_exception=True)
+            obj.homepage = serializer.validated_data
+            obj.save(update_fields=['homepage'])
+        # Image files are intentionally retained; they may be shared or referenced elsewhere.
+        return Response(template_settings(obj))
 
 
 @method_decorator([never_cache, ensure_csrf_cookie], name='dispatch')

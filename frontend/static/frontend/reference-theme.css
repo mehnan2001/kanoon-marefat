@@ -108,7 +108,11 @@ body { background:var(--paper); line-height:1.9; }
 .mosque-about summary { cursor:pointer; display:list-item; list-style-position:inside; color:var(--navy); background:linear-gradient(#fff0c8,#e3bc71); border:1px solid var(--gold); border-radius:9px; padding:7px 15px; font-weight:700; font-size:13px; width:fit-content; }
 .mosque-about details[open] { border-top:1px solid #ffffff30; padding-top:7px; }
 .site-footer { color:#fff; background:var(--navy) url("./ornament.svg"); border-top:1px solid var(--gold); padding-top:28px; }
-.footer-main { grid-template-columns:1.4fr 1fr 1fr 1.25fr; gap:28px; padding-bottom:25px; }
+.footer-main { grid-template-columns:1.4fr repeat(auto-fit,minmax(170px,1fr)); gap:28px; padding-bottom:25px; align-items:start; }
+.footer-main > div { min-width:0; }
+.footer-main .footer-address { white-space:normal; overflow-wrap:anywhere; }
+.footer-socials { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.footer-socials a { display:inline-flex; align-items:center; min-height:38px; padding:6px 10px; border:1px solid #ffffff2b; border-radius:999px; }
 .footer-main h2 { color:#efd398; font-size:15px; }
 .footer-main>div>p,.footer-main>div>a:not(.brand):not(.text-link) { color:#e4edeb; font-size:14px; }
 .footer-main a:hover { color:#f5d18b; }
@@ -467,7 +471,7 @@ body { background:var(--paper); line-height:1.9; }
 .program-steps ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; padding: 0; margin: 8px 0 0; list-style: none; }
 .program-steps li { position: relative; display: block; min-width: 0; padding: 0; }
 .program-steps li:not(:last-child)::after { content: ''; position: absolute; inset-inline-start: 29px; inset-inline-end: -14px; top: 14px; height: 1px; background: var(--line); }
-.step-number { position: relative; z-index: 1; display: grid; place-items: center; flex: 0 0 29px; width: 29px; height: 29px; border-radius: 50%; background: var(--green); color: white; font-size: 12px; }
+.program-steps .step-number { position: relative; z-index: 1; display: grid; place-items: center; flex: 0 0 29px; width: 29px; height: 29px; box-sizing: border-box; margin: 0; padding: 0; border-radius: 50%; background: var(--green); color: white; font-family: inherit; font-size: 12px; font-weight: 700; line-height: 1; text-align: center; }
 .program-steps h3 { display: flex; align-items: center; gap: 7px; margin: 9px 0 3px; color: var(--navy); font-size: 15px; }
 .program-steps h3 svg { width: 17px; height: 17px; color: var(--gold); }
 .program-steps p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.9; }

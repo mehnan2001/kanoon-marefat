@@ -7,9 +7,12 @@
 .wizard-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;border-top:1px solid var(--line,#e6e0d5);padding-top:20px;margin-top:24px}
 .wizard-actions [data-step-prev]{margin-left:auto}
 .form-content-block{padding:7px 0;overflow-wrap:anywhere}
+.dynamic-form .form-grid>.full{grid-column:1/-1;min-width:0}
 .form-content-block h3{font-size:18px;margin:0 0 10px}
 .form-content-block p,.acceptance-rules p{white-space:pre-wrap;line-height:2;font-size:14px;margin:8px 0}
-.form-rules{border:1px solid var(--line,#e6e0d5);border-right:3px solid var(--gold,#d4ad62);background:#faf8f2;padding:16px;border-radius:12px}
+.form-rules{width:100%;box-sizing:border-box;border:1px solid var(--line,#e6e0d5);border-right:3px solid var(--gold,#d4ad62);background:#faf8f2;padding:18px;border-radius:12px;overflow-wrap:anywhere}
+.form-rules .rules-acceptance{margin-top:20px;padding-top:14px;border-top:1px solid var(--line,#e6e0d5)}
+.form-rules .rules-acceptance .acceptance-control{background:#fff;border-color:#d6dfd5}
 .form-block-divider{border:0;border-top:1px solid var(--line,#e6e0d5);margin:14px 0}
 .acceptance-control{display:flex;align-items:flex-start;gap:10px;padding:12px;background:var(--sage,#e8eeeb);border:1px solid var(--line,#e6e0d5);border-radius:10px;cursor:pointer}
 .acceptance-control input{width:19px;height:19px;margin-top:4px;flex-shrink:0;accent-color:var(--green,#064b45)}

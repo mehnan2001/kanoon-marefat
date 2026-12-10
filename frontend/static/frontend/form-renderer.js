@@ -19,11 +19,12 @@ export function splitPages(fields) {
   return pages;
 }
 const paragraphs=text => String(text || '').split(/\n\s*\n/).filter(Boolean).map(part => `<p>${e(part)}</p>`).join('');
-export function contentBlock(field) {
+export function contentBlock(field,{acceptance=null,prefix=''}={}) {
   if(field.kind==='divider') return '<hr class="form-block-divider">';
   if(field.kind==='page_break') return `<h3 class="snapshot-page-title">${e(field.label)}</h3>`;
   if(field.kind==='section_heading') return `<section class="form-content-block"><h3>${e(field.label)}</h3>${paragraphs(field.content)}</section>`;
-  return `<section class="form-content-block ${field.kind==='rules' ? 'form-rules' : ''}"><h3>${e(field.label)}</h3>${paragraphs(field.content)}</section>`;
+  const acceptanceControl=field.kind==='rules' && acceptance ? `<div class="rules-acceptance"><label class="acceptance-control" for="${e(prefix+'answer-'+acceptance.key)}"><input id="${e(prefix+'answer-'+acceptance.key)}" name="answer_${e(acceptance.key)}" type="checkbox" ${acceptance.required ? 'required' : ''}>${e(acceptance.label)} ${acceptance.required ? '<span class="required">*</span>' : '<span class="muted">(اختیاری)</span>'}</label></div>` : '';
+  return `<section class="form-content-block ${field.kind==='rules' ? 'form-rules' : ''}"><h3>${e(field.label)}</h3>${paragraphs(field.content)}${acceptanceControl}</section>`;
 }
 const bases=[{key:'full_name',label:'نام و نام خانوادگی',kind:'text',required:true,validation:{max_length:200}},
   {key:'phone',label:'شماره تماس',kind:'phone',required:true,validation:{max_length:20}},
@@ -74,7 +75,9 @@ export function formHTML(program,{preview=false,user=null}={}) {
   const pages=splitPages(program.fields), multi=pages.length>1, prefix=preview ? 'preview-' : '';
   const rules=Object.fromEntries(program.fields.filter(field => field.kind==='rules').map(field => [field.key,field]));
   const total=pages.length+(multi ? 1 : 0);
-  return `<form id="${preview ? 'preview-form' : 'registration-form'}" class="dynamic-form spaced" autocomplete="off" novalidate><div class="wizard-progress" ${multi ? '' : 'hidden'}><p data-step-status>مرحله ۱ از ${total}</p><div role="progressbar" aria-label="پیشرفت فرم" aria-valuemin="1" aria-valuemax="${total}" aria-valuenow="1"><span data-step-bar></span></div></div>${pages.map((page,index) => `<section class="wizard-page" data-step="${index}" ${index ? 'hidden' : ''}><h3 class="wizard-title" tabindex="-1">${e(page.title)}</h3><div class="form-grid">${index===0 ? groupHTML(program,prefix) : ''}${index===0 && program.legacy_identity_fields ? bases.map(field => inputHTML(field,{prefix,base:true,user:user || {},rules})).join('') : ''}${page.fields.map(field => isQuestion(field) ? inputHTML({...field,age_required:ageRequiredForProgram(program)},{prefix,rules,user:user || {}}) : `<div class="full">${contentBlock(field)}</div>`).join('')}</div></section>`).join('')}${multi ? '<section class="wizard-page wizard-review" data-review hidden><h3 class="wizard-title" tabindex="-1">بررسی و تأیید اطلاعات</h3><p class="hint">پاسخ‌ها را بررسی کنید؛ در صورت نیاز به هر مرحله برگردید.</p><div data-review-content></div></section>' : ''}<div class="form-error" data-error role="alert" hidden></div><div class="wizard-actions"><button type="button" class="button button-outline" data-step-prev hidden>مرحله قبل</button><button type="button" class="button" data-step-next ${multi ? '' : 'hidden'}>مرحله بعد</button><button type="submit" class="button" ${multi ? 'hidden' : ''}>${multi ? 'ثبت‌نام نهایی' : Number(program.price)>0 ? 'ثبت اطلاعات و ادامه' : 'تکمیل ثبت‌نام'} ←</button></div><p class="hint">${preview ? 'پیش‌نمایش آزمایشی است و ثبت‌نام واقعی ایجاد نمی‌کند.' : Number(program.price)>0 ? 'پس از ثبت نهایی، مراحل پرداخت فعلی نمایش داده می‌شود.' : 'این برنامه رایگان است.'}</p><p data-preview-result role="status" hidden></p></form>`;
+  const acceptanceByRules=Object.fromEntries(program.fields.filter(field=>field.kind==='acceptance'&&field.rules_key).map(field=>[field.rules_key,field]));
+  const renderPage=(page,index)=>page.fields.filter(field=>!(field.kind==='acceptance'&&acceptanceByRules[field.rules_key])).map(field=>isQuestion(field) ? inputHTML({...field,age_required:ageRequiredForProgram(program)},{prefix,rules,user:user || {}}) : `<div class="full">${contentBlock(field,{acceptance:acceptanceByRules[field.key],prefix})}</div>`).join('');
+  return `<form id="${preview ? 'preview-form' : 'registration-form'}" class="dynamic-form spaced" autocomplete="off" novalidate><div class="wizard-progress" ${multi ? '' : 'hidden'}><p data-step-status>مرحله ۱ از ${total}</p><div role="progressbar" aria-label="پیشرفت فرم" aria-valuemin="1" aria-valuemax="${total}" aria-valuenow="1"><span data-step-bar></span></div></div>${pages.map((page,index) => `<section class="wizard-page" data-step="${index}" ${index ? 'hidden' : ''}><h3 class="wizard-title" tabindex="-1">${e(page.title)}</h3><div class="form-grid">${index===0 ? groupHTML(program,prefix) : ''}${index===0 && program.legacy_identity_fields ? bases.map(field => inputHTML(field,{prefix,base:true,user:user || {},rules})).join('') : ''}${renderPage(page,index)}</div></section>`).join('')}${multi ? '<section class="wizard-page wizard-review" data-review hidden><h3 class="wizard-title" tabindex="-1">بررسی و تأیید اطلاعات</h3><p class="hint">پاسخ‌ها را بررسی کنید؛ در صورت نیاز به هر مرحله برگردید.</p><div data-review-content></div></section>' : ''}<div class="form-error" data-error role="alert" hidden></div><div class="wizard-actions"><button type="button" class="button button-outline" data-step-prev hidden>مرحله قبل</button><button type="button" class="button" data-step-next ${multi ? '' : 'hidden'}>مرحله بعد</button><button type="submit" class="button" ${multi ? 'hidden' : ''}>${multi ? 'ثبت‌نام نهایی' : Number(program.price)>0 ? 'ثبت اطلاعات و ادامه' : 'تکمیل ثبت‌نام'} ←</button></div><p class="hint">${preview ? 'پیش‌نمایش آزمایشی است و ثبت‌نام واقعی ایجاد نمی‌کند.' : Number(program.price)>0 ? 'پس از ثبت نهایی، مراحل پرداخت فعلی نمایش داده می‌شود.' : 'این برنامه رایگان است.'}</p><p data-preview-result role="status" hidden></p></form>`;
 }
 
 export function bindForm(form,program,{preview=false,onSubmit}={}) {
@@ -205,7 +208,15 @@ export function bindForm(form,program,{preview=false,onSubmit}={}) {
     if(entries.length) controls(entries[0].item)[0]?.focus(); else { summary.tabIndex=-1; summary.focus(); }
   }
   function setWorking(value) { working=value; form.querySelectorAll('.wizard-actions button').forEach(button => button.disabled=value); form.setAttribute('aria-busy',String(value)); }
-  const advance=async () => { if(working) return; setWorking(true); try { if(await validate()) { if(step+1===pages.length) review(); show(step+1); } } finally { setWorking(false); } };
+  if(preview && multi) {
+    const progress=form.querySelector('.wizard-progress');
+    const navigation=document.createElement('nav');
+    navigation.className='preview-step-navigation'; navigation.setAttribute('aria-label','مراحل پیش‌نمایش');
+    navigation.innerHTML=pages.map((page,index)=>`<button type="button" class="text-link" data-preview-step="${index}">${e(page.title)}</button>`).join('') + '<button type="button" class="text-link" data-preview-step="'+pages.length+'">بررسی</button>';
+    progress?.append(navigation);
+    navigation.addEventListener('click',event=>{const button=event.target.closest('[data-preview-step]'); if(button&&!working){clearFieldErrors(form); if(Number(button.dataset.previewStep)===pages.length) review(); show(Number(button.dataset.previewStep));}});
+  }
+  const advance=async () => { if(working) return; setWorking(true); try { if(preview || await validate()) { if(step+1===pages.length) review(); show(step+1); } } finally { setWorking(false); } };
   form.querySelector('[data-step-next]').onclick=advance;
   form.querySelector('[data-step-prev]').onclick=() => { if(!working) { clearFieldErrors(form); show(step-1); } };
   const click=event => { const button=event.target.closest('[data-review-edit]'); if(button && !working) { clearFieldErrors(form); show(Number(button.dataset.reviewEdit)); } };
@@ -215,7 +226,7 @@ export function bindForm(form,program,{preview=false,onSubmit}={}) {
     if(multi && step<pages.length) { await advance(); return; }
     setWorking(true);
     try {
-      if(!await validate(true)) return;
+      if(!preview && !await validate(true)) return;
       if(preview) { const result=form.querySelector('[data-preview-result]'); result.hidden=false; result.textContent='پیش‌نمایش با موفقیت بررسی شد؛ هیچ ثبت‌نامی ایجاد نشد.'; }
       else await onSubmit(payload());
     } catch(error) { if(!disposed) serverError(error); }

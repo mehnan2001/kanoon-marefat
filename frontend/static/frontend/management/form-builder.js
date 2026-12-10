@@ -36,6 +36,8 @@ export async function formBuilder(id) {
     choices: [...field.choices],
   }));
   const deletedIds = new Set();
+  let openFieldKey = fields[0]?.key || null;
+  let activePageIndex = 0;
   return {
     title: "فرم‌ساز ثبت‌نام",
     html:
@@ -48,6 +50,37 @@ export async function formBuilder(id) {
     bind(root) {
       const form = root.querySelector("#form-builder"),
         list = root.querySelector("#builder-fields");
+      const oldPreview = root.querySelector('.builder-preview');
+      oldPreview?.remove();
+      const toolbar = root.querySelector('.builder-toolbar');
+      const previewButton = document.createElement('button');
+      previewButton.type = 'button'; previewButton.className = 'button button-outline';
+      previewButton.textContent = 'پیش‌نمایش فرم'; previewButton.setAttribute('aria-haspopup','dialog');
+      toolbar?.append(previewButton);
+      const previewDialog = document.createElement('dialog');
+      previewDialog.className = 'form-builder-preview-dialog';
+      previewDialog.setAttribute('aria-labelledby','form-builder-preview-title');
+      previewDialog.innerHTML = '<div class="form-builder-preview-shell"><div class="form-builder-preview-head"><div><span class="preview-tag">پیش‌نمایش آزمایشی</span><h2 id="form-builder-preview-title">پیش‌نمایش فرم ثبت‌نام</h2><p>این فرم فقط برای بررسی ظاهر و مراحل است و هیچ عملیات واقعی انجام نمی‌دهد.</p></div><div class="form-builder-preview-tools"><button type="button" class="button button-small button-outline" data-preview-size="desktop">دسکتاپ</button><button type="button" class="button button-small button-outline" data-preview-size="mobile">موبایل</button><button type="button" class="button button-small" data-preview-close>بستن</button></div></div><div class="form-builder-preview-viewport" data-preview-viewport><div id="builder-preview-fields" class="spaced"></div></div></div>';
+      root.append(previewDialog);
+      const previewHost = previewDialog.querySelector('#builder-preview-fields');
+      let previewReturnFocus = null;
+      const closePreview = () => { if(previewDialog.open) previewDialog.close(); previewReturnFocus?.focus(); previewReturnFocus=null; };
+      previewButton.addEventListener('click',()=>{ readFields(); previewReturnFocus=previewButton; paintPreview(); previewDialog.showModal(); });
+      previewDialog.addEventListener('click',event=>{ if(event.target===previewDialog || event.target.closest('[data-preview-close]')) closePreview(); });
+      previewDialog.addEventListener('cancel',event=>{ event.preventDefault(); closePreview(); });
+      previewDialog.addEventListener('close',()=>{ previewCleanup?.(); previewCleanup=null; });
+      previewDialog.querySelectorAll('[data-preview-size]').forEach(button=>button.addEventListener('click',()=>{ previewDialog.querySelector('[data-preview-viewport]').dataset.previewSize=button.dataset.previewSize; }));
+      toolbar?.insertAdjacentHTML('afterbegin', '<input class="builder-search" type="search" placeholder="جست‌وجوی عنوان فیلد…" aria-label="جست‌وجوی فیلد"><select class="builder-filter" aria-label="فیلتر نوع فیلد"><option value="">همه انواع</option>'+kinds.map(([value,label])=>`<option value="${value}">${label}</option>`).join('')+'</select>');
+      const search = toolbar?.querySelector('.builder-search'), filter = toolbar?.querySelector('.builder-filter');
+      const applyFilter = () => { const query=(search?.value || '').trim().toLocaleLowerCase(); const kind=filter?.value || ''; const pages=splitPages(fields); list.querySelectorAll('[data-field-index]').forEach(row=>{const field=fields[Number(row.dataset.fieldIndex)], page=pages.findIndex(item=>item.fields.some(value=>value.key===field.key)); row.hidden=field.kind==='page_break' || page!==activePageIndex || Boolean((query && !(field.label || '').toLocaleLowerCase().includes(query)) || (kind && field.kind!==kind));}); };
+      const pageTabs = document.createElement('div');
+      pageTabs.className = 'builder-page-tabs';
+      toolbar?.before(pageTabs);
+      const renderPageTabs = () => {
+        const pages = splitPages(fields);
+        if (activePageIndex >= pages.length) activePageIndex = Math.max(0, pages.length - 1);
+        pageTabs.innerHTML = pages.map((page,index)=>`<button type="button" class="builder-page-tab ${index===activePageIndex?'is-active':''}" data-page-tab="${index}"><span>${e(page.title || `صفحه ${index+1}`)}</span><small>${fa(page.fields.length)} فیلد</small><i data-page-rename="${index}" title="تغییر نام صفحه" aria-label="تغییر نام صفحه">✎</i>${pages.length>1?`<b data-page-delete="${index}" aria-label="حذف صفحه">×</b>`:''}</button>`).join('') + '<button type="button" class="builder-page-add" data-page-add>+ صفحه</button>';
+      };
       form.addEventListener('input',event=>{if(event.target.dataset.rule?.includes('date'))event.target.setCustomValidity('');});
       let previewCleanup;
       function newPage(label) { return {key:randomKey(),label,kind:"page_break",required:false,choices:[],help_text:"",content:"",rules_key:"",validation:{}}; }
@@ -89,8 +122,10 @@ export async function formBuilder(id) {
         previewCleanup=bindForm(host.querySelector("form"),draft,{preview:true});
         root.querySelector("#field-count").textContent =
           fa(fields.length) + " فیلد اختصاصی";
+        applyFilter();
       }
       function paint() {
+        renderPageTabs();
         list.innerHTML = fields.length
           ? fields
               .map(
@@ -99,6 +134,40 @@ export async function formBuilder(id) {
               )
               .join("")
           : `<div class="management-empty"><h3>هنوز فیلدی اضافه نشده است.</h3><p>نوع فیلد را انتخاب کنید و «افزودن فیلد» را بزنید. فرم بدون فیلد اختصاصی هم قابل استفاده است.</p></div>`;
+        list.querySelectorAll('.builder-field').forEach((row) => {
+          const index = Number(row.dataset.fieldIndex), field = fields[index];
+          const head = row.querySelector('.builder-field-head');
+          if (!head || !field) return;
+          const meta = document.createElement('span');
+          meta.className = 'builder-field-meta';
+          meta.textContent = `${field.label || 'بدون عنوان'} · ${(kinds.find(item=>item[0]===field.kind)?.[1] || field.kind)} · ${field.required ? 'ضروری' : 'اختیاری'}`;
+          head.querySelector('strong')?.append(' ', meta);
+          const edit = document.createElement('button');
+          edit.type = 'button'; edit.className = 'button button-outline button-small';
+          edit.dataset.editField = String(index); edit.textContent = 'ویرایش';
+          head.querySelector('.builder-order')?.prepend(edit);
+          const copy = document.createElement('button');
+          copy.type = 'button'; copy.className = 'button button-outline button-small';
+          copy.dataset.copyField = String(index); copy.textContent = 'تکثیر';
+          head.querySelector('.builder-order')?.prepend(copy);
+          row.classList.toggle('is-open', field.key === openFieldKey);
+          const currentPage = splitPages(fields).findIndex(page=>page.fields.some(item=>item.key===field.key));
+          row.hidden = field.kind === 'page_break' || (currentPage !== activePageIndex);
+          row.draggable = field.kind !== 'page_break';
+          const handle = document.createElement('button');
+          handle.type='button'; handle.className='builder-drag-handle'; handle.dataset.dragHandle=''; handle.textContent='⠿'; handle.title='برای جابه‌جایی بکشید'; handle.setAttribute('aria-label','دستگیره جابه‌جایی فیلد');
+          head.prepend(handle);
+          const order = head.querySelector('.builder-order');
+          if(order){
+            const menu=document.createElement('div'); menu.className='builder-field-actions';
+            const toggle=document.createElement('button'); toggle.type='button'; toggle.className='builder-actions-toggle'; toggle.textContent='⋯'; toggle.title='عملیات فیلد'; toggle.setAttribute('aria-label','عملیات فیلد'); toggle.setAttribute('aria-expanded','false');
+            const items=document.createElement('div'); items.className='builder-actions-menu';
+            [...order.querySelectorAll('button')].forEach(button=>items.append(button));
+            const transfer=document.createElement('button'); transfer.type='button'; transfer.dataset.focusTransfer=''; transfer.textContent='انتقال به صفحه دیگر'; items.append(transfer);
+            menu.append(toggle,items); order.replaceWith(menu);
+          }
+        });
+        applyFilter();
         paintPreview();
       }
       root.querySelector("#add-field").addEventListener("click", () => {
@@ -122,6 +191,7 @@ export async function formBuilder(id) {
           choices: [],
           position: fields.length,
         });
+        openFieldKey = key;
         paint();
         list.lastElementChild.querySelector("[data-property=label]")?.focus();
       });
@@ -153,7 +223,14 @@ export async function formBuilder(id) {
         }
         paintPreview();
       });
+      search?.addEventListener('input', applyFilter);
+      filter?.addEventListener('change', applyFilter);
       list.addEventListener("click", (event) => {
+        const actionToggle=event.target.closest('.builder-actions-toggle');
+        if(actionToggle){const menu=actionToggle.closest('.builder-field-actions'); const open=menu.classList.toggle('is-open'); actionToggle.setAttribute('aria-expanded',String(open)); list.querySelectorAll('.builder-field-actions.is-open').forEach(item=>{if(item!==menu)item.classList.remove('is-open');}); return;}
+        const focusTransfer=event.target.closest('[data-focus-transfer]');
+        if(focusTransfer){const row=focusTransfer.closest('[data-field-index]'); row?.classList.add('is-open'); row?.querySelector('[data-page-to]')?.focus(); return;}
+        if(!event.target.closest('button, input, select, textarea, summary, a, label, .builder-field-actions')){const row=event.target.closest('[data-field-index]'); if(row){const index=Number(row.dataset.fieldIndex); openFieldKey=fields[index]?.key||null; paint(); return;}}
         const pageMove=event.target.closest("[data-page-move]");
         if(pageMove) {
           readFields(); const key=fields[Number(pageMove.dataset.index)].key; ensureFirstPage();
@@ -161,9 +238,21 @@ export async function formBuilder(id) {
           if(target>=0 && target<pages.length) { [pages[index],pages[target]]=[pages[target],pages[index]]; fields=pages.flatMap(page => [page.marker,...page.fields]); paint(); } return;
         }
         const remove = event.target.closest("[data-remove]"),
-          move = event.target.closest("[data-move]");
-        if (!remove && !move) return;
+          move = event.target.closest("[data-move]"),
+          edit = event.target.closest('[data-edit-field]'),
+          copy = event.target.closest('[data-copy-field]');
+        if (!remove && !move && !edit && !copy) return;
         readFields();
+        if (edit) { openFieldKey = fields[Number(edit.dataset.editField)]?.key || null; paint(); return; }
+        if (copy) {
+          const source = fields[Number(copy.dataset.copyField)];
+          if (!source) return;
+          let key; do { key = randomKey(); } while (fields.some(field => field.key === key));
+          const clone = {...source, key, label: `${source.label || 'فیلد'} (کپی)`, choices: [...(source.choices || [])], validation: {...(source.validation || {})}};
+          delete clone.id;
+          fields.splice(Number(copy.dataset.copyField) + 1, 0, clone);
+          openFieldKey = key; paint(); return;
+        }
         if (remove) {
           const [removed] = fields.splice(Number(remove.dataset.remove), 1);
           if (removed.id) deletedIds.add(removed.id);
@@ -176,6 +265,36 @@ export async function formBuilder(id) {
         }
         paint();
       });
+      pageTabs.addEventListener('click', event => {
+        const removePage=event.target.closest('[data-page-delete]');
+        if(removePage){
+          event.preventDefault(); readFields(); const pages=splitPages(fields), index=Number(removePage.dataset.pageDelete);
+          if(pages.length<=1)return;
+          const source=pages[index]; let destination=index>0?index-1:1;
+          if(source.fields.length){const answer=window.prompt(`این صفحه ${source.fields.length} فیلد دارد. شماره صفحه مقصد را وارد کنید:`,String(destination+1)); if(answer===null)return; destination=Number(answer)-1; if(!Number.isInteger(destination)||destination<0||destination>=pages.length||destination===index){toast('صفحه مقصد معتبر نیست.');return;}}
+          if(!window.confirm(`صفحه «${source.title}» حذف شود؟ فیلدها به صفحه مقصد منتقل می‌شوند.`))return;
+          const [removed]=pages.splice(index,1); if(removed.marker?.id) deletedIds.add(removed.marker.id);
+          if(destination>index)destination--;
+          if(source.fields.length) pages[destination].fields.push(...source.fields);
+          fields=pages.flatMap(page=>[page.marker,...page.fields]); activePageIndex=Math.min(destination,pages.length-1); openFieldKey=source.fields[0]?.key||null; paint(); return;
+        }
+        const renamePage=event.target.closest('[data-page-rename]');
+        if(renamePage){event.preventDefault(); readFields(); if(Number(renamePage.dataset.pageRename)===0) ensureFirstPage(); const pages=splitPages(fields), index=Number(renamePage.dataset.pageRename), current=pages[index]?.title||`صفحه ${index+1}`, title=window.prompt('عنوان صفحه:',current); if(title===null)return; const value=title.trim(); if(!value||value.length>100){toast('عنوان صفحه باید بین ۱ تا ۱۰۰ نویسه باشد.');return;} pages[index].marker.label=value; fields=pages.flatMap(page=>[page.marker,...page.fields]); paint(); return;}
+        const tab=event.target.closest('[data-page-tab]');
+        if(tab){ readFields(); activePageIndex=Number(tab.dataset.pageTab); paint(); return; }
+        if(event.target.closest('[data-page-add]')){ readFields(); ensureFirstPage(); fields.push(newPage(`صفحه ${splitPages(fields).length+1}`)); activePageIndex=splitPages(fields).length-1; openFieldKey=fields.at(-1).key; paint(); }
+      });
+      pageTabs.addEventListener('dblclick',event=>{const tab=event.target.closest('[data-page-tab]'); if(!tab||event.target.closest('[data-page-delete]'))return; readFields(); const index=Number(tab.dataset.pageTab), pages=splitPages(fields), title=window.prompt('عنوان صفحه:',pages[index].title); if(title?.trim()){pages[index].marker.label=title.trim(); fields=pages.flatMap(page=>[page.marker,...page.fields]); paint();}});
+      let draggedKey=null;
+      let pointerDrag=null;
+      list.addEventListener('pointerdown',event=>{const handle=event.target.closest('[data-drag-handle]'); if(!handle)return; const row=handle.closest('[data-field-index]'); if(!row)return; event.preventDefault(); pointerDrag={key:fields[Number(row.dataset.fieldIndex)]?.key,row}; row.classList.add('is-dragging'); handle.setPointerCapture?.(event.pointerId);});
+      list.addEventListener('pointermove',event=>{if(!pointerDrag)return; const target=document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-field-index]'); list.querySelectorAll('.is-drop-target').forEach(item=>item.classList.remove('is-drop-target')); if(target&&target!==pointerDrag.row&&!target.hidden)target.classList.add('is-drop-target');});
+      list.addEventListener('pointerup',event=>{if(!pointerDrag)return; const target=document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-field-index]'); const from=fields.findIndex(item=>item.key===pointerDrag.key), to=target?Number(target.dataset.fieldIndex):-1; if(target&&!target.hidden&&from>=0&&to>=0&&from!==to){const [item]=fields.splice(from,1); fields.splice(to,0,item); openFieldKey=pointerDrag.key;} pointerDrag.row.classList.remove('is-dragging'); list.querySelectorAll('.is-drop-target').forEach(item=>item.classList.remove('is-drop-target')); pointerDrag=null; if(from>=0&&to>=0&&from!==to)paint();});
+      list.addEventListener('dragstart',event=>{const row=event.target.closest('[data-field-index]'); if(!row || !event.target.closest('[data-drag-handle]')){event.preventDefault();return;} draggedKey=fields[Number(row.dataset.fieldIndex)]?.key; row.classList.add('is-dragging'); event.dataTransfer.effectAllowed='move';});
+      list.addEventListener('dragover',event=>{const row=event.target.closest('[data-field-index]'); if(row && draggedKey){event.preventDefault(); row.classList.add('is-drop-target');}});
+      list.addEventListener('dragleave',event=>event.target.closest('[data-field-index]')?.classList.remove('is-drop-target'));
+      list.addEventListener('drop',event=>{const row=event.target.closest('[data-field-index]'); if(!row || !draggedKey)return; event.preventDefault(); const targetKey=fields[Number(row.dataset.fieldIndex)]?.key; const from=fields.findIndex(item=>item.key===draggedKey), to=fields.findIndex(item=>item.key===targetKey); if(from>=0&&to>=0&&from!==to){const [item]=fields.splice(from,1); fields.splice(to,0,item); openFieldKey=draggedKey; paint();} draggedKey=null;});
+      list.addEventListener('dragend',()=>{draggedKey=null; list.querySelectorAll('.is-dragging,.is-drop-target').forEach(row=>row.classList.remove('is-dragging','is-drop-target'));});
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
         for (const input of form.querySelectorAll('[data-rule="min_date"],[data-rule="max_date"]')) {

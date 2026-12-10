@@ -19,7 +19,7 @@ export async function footerEditor(user) {
         <div class="form-field"><label for="footer-phone-url">لینک تماس</label><input id="footer-phone-url" dir="ltr" maxlength="30" value="${e(footer.phone_url)}" placeholder="tel:+989123456789"><small class="field-help">برای قابلیت تماس، با tel: و ارقام انگلیسی وارد کنید.</small></div>
         <div class="form-field full"><label for="footer-copyright">متن حقوقی</label><input id="footer-copyright" maxlength="200" value="${e(footer.copyright)}"></div>
       </div></section>
-      <section class="management-card spaced"><h2>ستون‌ها و پیوندها</h2><p class="field-help">حداکثر ۴ ستون و ۸ پیوند در هر ستون مجاز است.</p><div id="footer-columns"></div><button type="button" id="footer-add-column" class="button button-outline spaced">افزودن ستون</button></section>
+      <section class="management-card spaced"><h2>ستون‌ها و پیوندها</h2><p class="field-help">ستون‌ها و پیوندها را با شناسه پایدار مدیریت و مرتب کنید.</p><div id="footer-columns"></div><button type="button" id="footer-add-column" class="button button-outline spaced">افزودن ستون</button></section>
       <section class="management-card spaced"><h2>شبکه‌های اجتماعی</h2><div id="footer-socials"></div><button type="button" id="footer-add-social" class="button button-outline spaced">افزودن پیوند شبکه اجتماعی</button></section>
       </div><aside class="editor-sidebar"><section class="management-card"><h2>ذخیره فوتر</h2><p class="editor-note">تغییرات پس از ذخیره در سایت نمایش داده می‌شوند.</p><div class="form-error" data-error role="alert" hidden></div><button type="submit" class="button button-wide">ذخیره تغییرات</button></section>
       <section class="management-card spaced"><h2>لوگوی فوتر</h2><div class="upload-preview"><img id="footer-logo-preview" src="${e(logoURL)}" alt="لوگوی فوتر"></div><div class="form-field"><label for="footer-logo">انتخاب لوگو</label><input id="footer-logo" type="file" accept=".jpg,.jpeg,.png,.webp"><span class="field-help">تصویر JPG، PNG یا WEBP تا ۵ مگابایت</span></div><label class="builder-checkbox"><input id="footer-logo-default" type="checkbox"> استفاده از لوگوی پیش‌فرض</label></section></aside></div></form>`,
@@ -49,7 +49,6 @@ export async function footerEditor(user) {
           mark();renderColumns();return;
         }
         if(action==='link-add'){
-          if(footer.columns[ci].links.length>=8){toast('حداکثر ۸ پیوند برای هر ستون مجاز است.');return;}
           footer.columns[ci].links.push({id:newId(),title:'',url:'',enabled:true});mark();renderColumns();columns.querySelector(`#link-${ci}-${footer.columns[ci].links.length-1}-title`)?.focus();return;
         }
         const list=group==='social'?footer.socials:footer.columns[ci].links;
@@ -58,11 +57,9 @@ export async function footerEditor(user) {
         mark();group==='social'?renderSocials():renderColumns();
       });
       form.querySelector('#footer-add-column').addEventListener('click',()=>{
-        if(footer.columns.length>=4){toast('حداکثر ۴ ستون مجاز است.');return;}
         footer.columns.push({id:newId(),title:'',enabled:true,links:[]});mark();renderColumns();columns.querySelector(`#column-title-${footer.columns.length-1}`).focus();
       });
       form.querySelector('#footer-add-social').addEventListener('click',()=>{
-        if(footer.socials.length>=6){toast('حداکثر ۶ پیوند شبکه اجتماعی مجاز است.');return;}
         footer.socials.push({id:newId(),title:'',url:'',enabled:true});mark();renderSocials();socials.querySelector(`#social-0-${footer.socials.length-1}-title`).focus();
       });
       logo.addEventListener('change',()=>{if(objectURL)URL.revokeObjectURL(objectURL);objectURL=logo.files[0]?URL.createObjectURL(logo.files[0]):null;preview.src=objectURL||logoURL;if(objectURL)reset.checked=false;mark();});

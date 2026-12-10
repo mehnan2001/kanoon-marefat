@@ -17,6 +17,13 @@ function upgradeSlideCards(form, hero) {
     summary.className = 'hero-slide-summary';
     summary.innerHTML = `<span class="hero-slide-thumbs">${slide.image ? `<img src="${e(slideImagePreview(slide.image))}" alt="تصویر دسکتاپ">` : '<span class="hero-slide-thumb">D</span>'}${slide.mobile_image ? `<img src="${e(slideImagePreview(slide.mobile_image))}" alt="تصویر موبایل">` : '<span class="hero-slide-thumb">M</span>'}</span><span class="hero-slide-number">اسلاید ${index+1}</span><strong>${e(slide.title || 'بدون عنوان')}</strong><span class="hero-slide-status">${slide.enabled ? 'فعال' : 'غیرفعال'}</span><button type="button" class="hero-slide-toggle" aria-label="ویرایش اسلاید">ویرایش</button>`;
     const details = document.createElement('div');
+    const deleteButton = document.createElement('button');
+    deleteButton.type = 'button';
+    deleteButton.className = 'link-button link-danger hero-slide-delete';
+    deleteButton.dataset.slideDelete = '';
+    deleteButton.setAttribute('aria-label', 'حذف اسلاید');
+    deleteButton.textContent = '🗑';
+    summary.append(deleteButton);
     details.className = 'hero-slide-details';
     existing.forEach(child => details.append(child));
     row.replaceChildren(summary, details);
@@ -72,6 +79,26 @@ export async function homepageVisibility(user) {
       const refreshSlideList=slides=>{slideList.innerHTML=slides.map((slide,index)=>slideEditorItem(slide,index,slides.length)).join('');hero.slides=slides;upgradeSlideCards(form,hero);};
       form.querySelector('#add-hero-slide').addEventListener('click',()=>{const slides=readSlides();const used=new Set(slides.map(slide=>slide.id));const id=makeId('slide',used);slides.push({id,title:'',subtitle:'',description:'',buttons:[],alignment:'center',desktop_focus:'center',mobile_focus:'center',text_color:'#ffffff',overlay:.55,enabled:true});refreshSlideList(slides);slidesDirty=true;dirty=true;});
       slideList.addEventListener('click',event=>{const row=event.target.closest('.hero-slide-item');if(!row)return;const slides=readSlides(),index=slides.findIndex(item=>item.id===row.dataset.slideId);if(event.target.closest('[data-slide-remove]')){if(slides.length===1)return toast('حداقل یک اسلاید باید باقی بماند.');if(!window.confirm('این اسلاید حذف شود؟ تغییرات پس از ذخیره اعمال می‌شود.'))return;slides.splice(index,1);}else if(event.target.closest('[data-slide-copy]')){slides.splice(index+1,0,cloneSlideWithNewIds(slides[index]));}else if(event.target.closest('[data-slide-move]')){const direction=event.target.closest('[data-slide-move]').dataset.slideMove,next=direction==='up'?index-1:index+1;if(next<0||next>=slides.length)return;[slides[index],slides[next]]=[slides[next],slides[index]];}else return;refreshSlideList(slides);slidesDirty=true;dirty=true;});
+      const persistedSlideIds=new Set(hero.slides.map(slide=>slide.id));
+      const deletingSlides=new Set();
+      slideList.addEventListener('click',async event=>{
+        const remove=event.target.closest('[data-slide-delete]');
+        if(!remove)return;
+        event.preventDefault(); event.stopImmediatePropagation();
+        const row=remove.closest('.hero-slide-item');
+        if(!row || deletingSlides.has(row.dataset.slideId))return;
+        const title=row.querySelector('.hero-slide-summary strong')?.textContent || 'اسلاید';
+        if(!window.confirm(`«${title}» حذف شود؟ این عملیات فقط همین اسلاید را حذف می‌کند.`))return;
+        const slideId=row.dataset.slideId;
+        deletingSlides.add(slideId); remove.disabled=true;
+        try {
+          if(persistedSlideIds.has(slideId)) await api(`appearance/homepage/hero-slide/?slide_id=${encodeURIComponent(slideId)}`,{method:'DELETE'});
+          const slides=readSlides().filter(slide=>slide.id!==slideId);
+          refreshSlideList(slides); slidesDirty=!persistedSlideIds.has(slideId); dirty=slidesDirty||dirty;
+          toast('اسلاید حذف شد.');
+        } catch(error) { remove.disabled=false; showError(form,error); }
+        finally { deletingSlides.delete(slideId); }
+      });
       form.addEventListener('input',event=>{if(event.target.closest('#hero-slides-editor')){slidesDirty=true;dirty=true;}});
       form.addEventListener('change',event=>{if(event.target.type==='checkbox' && event.target.closest('#homepage-sections')){dirty=true;visibilityDirty=true;}});
       image.addEventListener('change',()=>{if(objectURL)URL.revokeObjectURL(objectURL);objectURL=image.files[0]?URL.createObjectURL(image.files[0]):null;preview.src=objectURL||imageURL;if(objectURL)resetImage.checked=false;dirty=true;});

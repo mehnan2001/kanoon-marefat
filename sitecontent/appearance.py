@@ -195,7 +195,7 @@ class ColumnSerializer(StrictSerializer):
     id = serializers.RegexField(r'^[a-z][a-z0-9_-]{0,63}$')
     title = serializers.CharField(max_length=80)
     enabled = serializers.BooleanField()
-    links = LinkSerializer(many=True, max_length=8)
+    links = LinkSerializer(many=True)
 
     def validate_links(self, items):
         return unique_ids(items)
@@ -203,13 +203,13 @@ class ColumnSerializer(StrictSerializer):
 
 class FooterSerializer(StrictSerializer):
     description = serializers.CharField(max_length=800, allow_blank=True)
-    columns = ColumnSerializer(many=True, max_length=4)
+    columns = ColumnSerializer(many=True)
     contact_title = serializers.CharField(max_length=80)
     address = serializers.CharField(max_length=400, allow_blank=True)
     phone = serializers.CharField(max_length=40, allow_blank=True)
     phone_url = serializers.CharField(max_length=30, allow_blank=True)
     email = serializers.EmailField(allow_blank=True)
-    socials = LinkSerializer(many=True, max_length=6)
+    socials = LinkSerializer(many=True)
     copyright = serializers.CharField(max_length=200, allow_blank=True)
 
     def validate_columns(self, items):
