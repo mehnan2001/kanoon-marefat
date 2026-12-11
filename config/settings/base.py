@@ -107,6 +107,12 @@ SPECTACULAR_SETTINGS = {
 }
 PAYMENT_GATEWAY_BACKEND = os.environ.get('PAYMENT_GATEWAY_BACKEND', '')
 PAYMENT_CALLBACK_URL = os.environ.get('PAYMENT_CALLBACK_URL', '')
+BALE_BOT_TOKEN = os.environ.get('BALE_BOT_TOKEN', '')
+BALE_WALLET_TOKEN = os.environ.get('BALE_WALLET_TOKEN', '')
+BALE_BOT_DEEPLINK_TEMPLATE = os.environ.get('BALE_BOT_DEEPLINK_TEMPLATE', 'https://ble.ir/{username}?start={payload}')
+BALE_PAYMENT_EXPIRY_MINUTES = int(os.environ.get('BALE_PAYMENT_EXPIRY_MINUTES', '30'))
+BALE_API_TIMEOUT = float(os.environ.get('BALE_API_TIMEOUT', '10'))
+BALE_WEBHOOK_SECRET = os.environ.get('BALE_WEBHOOK_SECRET', '')
 
 TINYMCE_DEFAULT_CONFIG = {
     'height': 450, 'language': 'fa', 'directionality': 'rtl', 'license_key': 'gpl',

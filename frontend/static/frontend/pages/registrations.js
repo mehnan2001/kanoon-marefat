@@ -117,7 +117,9 @@ function receiptForm(registration, settings) {
   if (settings.online_enabled)
     html +=
       '<form id="online-form" class="spaced"><div class="form-error" data-error role="alert" hidden></div><button class="button button-outline button-wide" type="submit">پرداخت از درگاه آنلاین</button></form>';
-  if (!settings.card_enabled && !settings.online_enabled)
+  if (settings.bale_configured)
+    html += '<form id="bale-form" class="spaced"><div class="form-error" data-error role="alert" hidden></div><p class="hint">پرداخت در بله با تأیید خودکار انجام می‌شود و نیازی به بارگذاری رسید نیست.</p><button class="button button-outline button-wide" type="submit">پرداخت در بله</button></form>';
+  if (!settings.card_enabled && !settings.online_enabled && !settings.bale_configured)
     html +=
       '<div class="notice notice-warning">روش پرداخت این برنامه هنوز فعال نشده است. اطلاعات ثبت‌نامت ذخیره شده؛ بعداً با همین کد پیگیری به این صفحه برگرد.</div>';
   return html;
@@ -261,6 +263,17 @@ export async function registrationDetail(id) {
             showError(online, error);
             busy(online, false);
           }
+        });
+      const baleForm = root.querySelector("#bale-form");
+      if (baleForm)
+        baleForm.addEventListener("submit", async (event) => {
+          event.preventDefault(); busy(baleForm, true);
+          try {
+            const result = await api("payments/bale-start/", { method: "POST", data: { registration: id } });
+            const redirect = new URL(result.redirect_url);
+            if (redirect.protocol !== "https:") throw new Error("لینک بله معتبر نیست.");
+            location.assign(redirect.href);
+          } catch (error) { showError(baleForm, error); busy(baleForm, false); }
         });
       return correctionCleanup;
     },

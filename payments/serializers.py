@@ -11,7 +11,7 @@ from .models import Payment, PaymentConfiguration
 class PaymentConfigurationSerializer(serializers.ModelSerializer):
     class Meta:
         model = PaymentConfiguration
-        fields = ['card_enabled', 'card_number', 'card_holder', 'bank_name', 'instructions']
+        fields = ['card_enabled', 'card_number', 'card_holder', 'bank_name', 'instructions', 'bale_enabled', 'bale_test_mode', 'bale_username']
 
     def validate(self, attrs):
         values = {field: attrs.get(field, getattr(self.instance, field, None)) for field in self.Meta.fields}
@@ -42,7 +42,7 @@ class PaymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Payment
         fields = ['id', 'registration', 'full_name', 'program_title', 'method', 'amount', 'receipt_url', 'reference', 'paid_at',
-                  'status', 'review_note', 'reviewed_at', 'created_at']
+                  'status', 'review_note', 'reviewed_at', 'created_at', 'bale_invoice_id', 'external_transaction_id', 'expires_at', 'error_code']
         read_only_fields = fields
 
     def get_receipt_url(self, obj) -> str | None:

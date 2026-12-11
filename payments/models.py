@@ -10,6 +10,9 @@ from core.validators import validate_upload
 
 
 class PaymentConfiguration(models.Model):
+    bale_enabled = models.BooleanField(default=False)
+    bale_test_mode = models.BooleanField(default=True)
+    bale_username = models.CharField(max_length=100, blank=True)
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     card_enabled = models.BooleanField('کارت‌به‌کارت فعال است', default=False)
     card_number = models.CharField('شماره کارت مقصد', max_length=16, blank=True, validators=[RegexValidator(r'^[0-9]{16}$', 'شماره کارت باید ۱۶ رقم باشد.')])
@@ -38,6 +41,8 @@ class Payment(TimestampedModel):
         CARD = 'card', 'کارت‌به‌کارت'
         ONLINE = 'online', 'درگاه آنلاین'
 
+        BALE = 'bale', 'Bale'
+
     class Status(models.TextChoices):
         PENDING = 'pending', 'در انتظار بررسی'
         APPROVED = 'approved', 'تأییدشده'
@@ -55,6 +60,12 @@ class Payment(TimestampedModel):
     reviewed_at = models.DateTimeField(null=True, blank=True)
     gateway = models.CharField(max_length=200, blank=True)
     authority = models.CharField(max_length=200, null=True, blank=True, unique=True)
+    bale_payload = models.CharField(max_length=128, blank=True, unique=True, null=True)
+    bale_invoice_id = models.CharField(max_length=200, blank=True)
+    external_transaction_id = models.CharField(max_length=200, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    error_code = models.CharField(max_length=80, blank=True)
+    provider_data = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ['-created_at', '-id']

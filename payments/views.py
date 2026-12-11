@@ -13,6 +13,7 @@ from .models import Payment, PaymentConfiguration
 from .serializers import (PaymentSerializer, ReceiptSubmitSerializer, ReviewSerializer,
                           PaymentConfigurationSerializer, OnlineStartSerializer)
 from . import services
+from . import bale
 
 
 class PaymentConfigurationView(APIView):
@@ -34,13 +35,14 @@ class PaymentConfigurationView(APIView):
         if not configuration.card_enabled and not request.user.is_staff:
             data.update(card_number='', card_holder='', bank_name='', instructions='')
         data['online_enabled'] = bool(settings.PAYMENT_GATEWAY_BACKEND and settings.PAYMENT_CALLBACK_URL)
+        data['bale_configured'] = bool(configuration.bale_enabled and configuration.bale_username and settings.BALE_BOT_TOKEN and settings.BALE_WALLET_TOKEN)
         data['currency'] = 'IRT'
         return Response(data)
 
     @extend_schema(request=PaymentConfigurationSerializer, responses=PaymentConfigurationSerializer)
     def put(self, request):
         configuration = PaymentConfiguration.objects.filter(pk=1).first() or PaymentConfiguration()
-        serializer = PaymentConfigurationSerializer(configuration, data=request.data)
+        serializer = PaymentConfigurationSerializer(configuration, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data)
@@ -123,6 +125,32 @@ class PaymentViewSet(PrivateResponseMixin, mixins.ListModelMixin, mixins.Retriev
         check_registration_access(request, registration)
         payment, url = services.start_online(registration_id=registration.pk)
         return Response({'payment': payment.pk, 'redirect_url': url}, status=status.HTTP_201_CREATED)
+
+    @extend_schema(request=OnlineStartSerializer, responses={201: OpenApiTypes.OBJECT})
+    @action(detail=False, methods=['post'], url_path='bale-start')
+    def bale_start(self, request):
+        serializer = OnlineStartSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        registration = serializer.validated_data['registration']
+        check_registration_access(request, registration)
+        payment, redirect_url = bale.create_request(registration.pk)
+        return Response({'payment': payment.pk, 'redirect_url': redirect_url, 'expires_at': payment.expires_at}, status=status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=['post'], url_path='bale-webhook', permission_classes=[AllowAny], authentication_classes=[])
+    def bale_webhook(self, request):
+        secret = settings.BALE_WEBHOOK_SECRET
+        if secret and request.headers.get('X-Bale-Webhook-Secret') != secret:
+            return Response({'detail': 'invalid webhook'}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            bale.handle_update(request.data)
+        except Exception:
+            return Response({'detail': 'webhook processing failed'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response({'ok': True})
+
+    @action(detail=True, methods=['post'], url_path='bale-inquire', permission_classes=[IsAdminUser])
+    def bale_inquire(self, request, pk=None):
+        payment = bale.inquire_payment(self.get_object().pk)
+        return Response(self.get_serializer(payment).data)
 
     @extend_schema(request=None, responses=PaymentSerializer)
     @action(detail=True, methods=['post'], url_path='online-verify')
