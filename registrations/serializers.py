@@ -194,6 +194,9 @@ class PublicTrackingStatusSerializer(serializers.Serializer):
     reason=serializers.CharField()
     details_require_otp=serializers.BooleanField()
     actions=PublicTrackingActionSerializer(many=True)
+    deadline=serializers.DateTimeField(allow_null=True)
+    expired_at=serializers.DateTimeField(allow_null=True)
+    bale_pending_verification=serializers.BooleanField()
 
 
 class OTPVerifySerializer(serializers.Serializer):

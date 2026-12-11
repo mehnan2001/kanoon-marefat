@@ -32,15 +32,18 @@ def configured():
 @transaction.atomic
 def create_request(registration_id):
     registration = Registration.objects.select_for_update().get(pk=registration_id)
-    ensure_payable(registration)
     config = configured()
     if not config:
         raise ValidationError('پرداخت بله هنوز توسط مدیر تنظیم و فعال نشده است.')
     active = Payment.objects.filter(registration=registration, method=Payment.Method.BALE,
                                     status=Payment.Status.PENDING, expires_at__gt=timezone.now()).first()
     if active:
+        ensure_payable(registration, ignore_payment_id=active.pk)
         template = settings.BALE_BOT_DEEPLINK_TEMPLATE
         return active, template.format(username=config.bale_username, payload=quote(active.bale_payload, safe=''))
+    registration.payments.filter(method=Payment.Method.BALE, status=Payment.Status.PENDING).update(
+        status=Payment.Status.REJECTED, error_code='expired', reviewed_at=timezone.now(), updated_at=timezone.now())
+    ensure_payable(registration)
     now = timezone.now()
     payment = Payment.objects.create(registration=registration, amount=registration.amount,
         method=Payment.Method.BALE, gateway='bale', bale_payload=secrets.token_urlsafe(32),
@@ -164,7 +167,7 @@ def handle_update(update):
         tx_id = successful.get('telegram_payment_charge_id')
         if not tx_id:
             payment.error_code = 'missing_transaction_id'
-            payment.save(update_fields=['external_transaction_id', 'provider_data', 'error_code', 'updated_at'])
+            payment.save(update_fields=['provider_data', 'error_code', 'updated_at'])
             return
         if Payment.objects.filter(external_transaction_id=tx_id).exclude(pk=payment.pk).exists():
             payment.error_code = 'duplicate_external_transaction'
@@ -173,9 +176,10 @@ def handle_update(update):
         payment.external_transaction_id = tx_id
         if payment.status != Payment.Status.PENDING or not payment.expires_at or payment.expires_at <= timezone.now() or payment.registration.status != Registration.Status.AWAITING_PAYMENT:
             payment.error_code = 'late_or_cancelled_successful_payment'
-            payment.save(update_fields=['provider_data', 'error_code', 'updated_at'])
+            payment.save(update_fields=['external_transaction_id', 'provider_data', 'error_code', 'updated_at'])
             return
-            payment.save(update_fields=['external_transaction_id', 'provider_data', 'updated_at'])
+        payment.error_code = 'awaiting_bale_inquiry'
+        payment.save(update_fields=['external_transaction_id', 'provider_data', 'error_code', 'updated_at'])
         try:
             inquiry = api_call('inquireTransaction', {'transaction_id': successful.get('telegram_payment_charge_id')})
             finalize_verified_payment(payment, inquiry, successful, message)

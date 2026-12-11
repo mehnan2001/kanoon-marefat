@@ -68,6 +68,7 @@ export function otpTrackPage() {
         if(fresh && data.state==='awaiting_receipt') {state.title='اطلاعات شما ثبت شد؛ یک مرحله دیگر باقی مانده است';state.text='برای ادامه ثبت‌نام، هزینه برنامه را پرداخت کنید و تصویر رسید را ارسال کنید.';}
         if(fresh && data.state==='approved') state.title='ثبت‌نام شما با موفقیت تأیید شد';
         if(data.state==='awaiting_receipt'){state.title='تأیید اولیه؛ در انتظار پرداخت';state.text='تأیید اولیه انجام شده است. برای پرداخت و ارسال رسید اقدام کنید.';}
+        if(data.bale_pending_verification){state.title='پرداخت بله در حال بررسی است';state.text='پرداخت بله دریافت شده و نتیجه آن در حال استعلام است. تا اعلام نتیجه، می‌توانید دوباره به صفحه پرداخت بازگردید.';}
         statusDeadline=data.state==='awaiting_receipt' && data.deadline ? new Date(data.deadline).getTime() : 0;
         const actions=['awaiting_receipt','needs_correction'].includes(data.state)
           ? data.actions.filter(item=>['receipt','answers','group'].includes(item.key)) : [];

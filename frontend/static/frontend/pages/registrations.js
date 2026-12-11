@@ -142,8 +142,9 @@ export async function registrationDetail(id) {
   storage.remove(`created:${id}`);
   const payments = registration.payments || [],
     pending = payments.find((p) => p.status === "pending");
+  const pendingCard = payments.find((p) => p.status === "pending" && p.method === "card");
   const settings =
-    registration.status === "awaiting_payment" && !pending
+    registration.status === "awaiting_payment" && !pendingCard
       ? await api("payment-settings/").catch(() => null)
       : null;
   const progress = registration.status === "cancelled" ? "" : `<ol class="registration-progress" aria-label="مراحل ثبت‌نام"><li class="done"><span>۱</span>ثبت اطلاعات</li><li class="${reviewStatus(registration) === "confirmed" ? "done" : "current"}"><span>۲</span>${Number(registration.amount) > 0 ? "پرداخت و بررسی" : "بررسی ثبت‌نام"}</li><li class="${reviewStatus(registration) === "confirmed" ? "done" : ""}"><span>۳</span>تأیید نهایی</li></ol>`;

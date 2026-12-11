@@ -1,5 +1,6 @@
 """A strict, non-personal projection for possession of a public tracking code."""
 from .review import REASONS
+from django.utils import timezone
 
 LABELS={'awaiting_initial_approval':'در انتظار تأیید اولیه مدیر','awaiting_receipt':'در انتظار پرداخت و ارسال رسید','awaiting_review':'در انتظار بررسی مدیر',
         'needs_correction':'نیازمند اصلاح','approved':'تأییدشده','rejected':'ردشده','cancelled':'لغوشده','expired_initial':'منقضی؛ بدون تأیید اولیه','expired_payment':'منقضی؛ بدون ارسال رسید'}
@@ -17,7 +18,7 @@ def public_status(registration):
     elif registration.review_state=='awaiting_initial_approval': state=registration.review_state
     elif registration.review_state in ['needs_correction','awaiting_review']: state=registration.review_state
     elif registration.status=='confirmed': state='approved'
-    elif registration.payments.filter(status='pending').exists(): state='awaiting_review'
+    elif registration.payments.filter(status='pending', method='card').exists(): state='awaiting_review'
     else: state='awaiting_receipt'
     actions=[]
     if state=='awaiting_receipt': actions=[{'key':'receipt','label':'ارسال رسید'}]
@@ -34,7 +35,9 @@ def public_status(registration):
         if not reason and state=='needs_correction' and registration.correction_scopes==['receipt']:
             reason=REASONS['invalid_receipt']
     deadline = registration.payment_deadline if state=='awaiting_receipt' else None
+    bale_pending = registration.payments.filter(status='pending', method='bale', expires_at__gt=timezone.now()).exists()
     return {'tracking_code':registration.tracking_code,'program_title':registration.program.title,
             'state':state,'status_label':LABELS[state],'message':MESSAGES[state],
             'reason':reason,'details_require_otp':bool(registration.public_message),'actions':actions,
-            'deadline':deadline,'expired_at':registration.expired_at}
+            'deadline':deadline,'expired_at':registration.expired_at,
+            'bale_pending_verification': bool(bale_pending and any(p.error_code in {'awaiting_bale_inquiry','inquiry_failed_or_mismatch'} for p in registration.payments.filter(method='bale', status='pending')))}

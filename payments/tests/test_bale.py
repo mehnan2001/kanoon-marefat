@@ -2,8 +2,10 @@ from unittest.mock import patch
 
 from django.test import override_settings
 from django.urls import reverse
+from django.utils import timezone
+from datetime import timedelta
 
-from core.testing import MediaAPITestCase
+from core.testing import MediaAPITestCase, image_upload
 from programs.models import Program
 from registrations.models import Registration
 from registrations.tests.access import access_headers
@@ -69,7 +71,31 @@ class BalePaymentTests(MediaAPITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(payment.status, Payment.Status.PENDING)
         self.assertEqual(payment.error_code, 'inquiry_failed_or_mismatch')
+        self.assertEqual(payment.external_transaction_id, 'tx-1')
         self.assertEqual(Payment.objects.count(), 1)
+
+    @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='real-token-not-used', BALE_WEBHOOK_SECRET='secret')
+    def test_repeated_start_reuses_active_request_and_expiry_allows_new_request(self):
+        from payments.bale import create_request
+        first, _ = create_request(self.registration.pk)
+        second, _ = create_request(self.registration.pk)
+        self.assertEqual(first.pk, second.pk)
+        first.expires_at = timezone.now() - timedelta(minutes=1)
+        first.save(update_fields=['expires_at'])
+        third, _ = create_request(self.registration.pk)
+        self.assertNotEqual(first.pk, third.pk)
+        first.refresh_from_db()
+        self.assertEqual(first.status, Payment.Status.REJECTED)
+
+    def test_card_receipt_supersedes_unfinished_bale_attempt(self):
+        from payments.bale import create_request
+        config = PaymentConfiguration.objects.get(pk=1)
+        config.card_enabled = True; config.card_number = '6037991234567890'; config.card_holder = 'Kanoon'; config.save()
+        create_request(self.registration.pk)
+        response = self.client.post(reverse('payment-card-receipts'), {'registration': str(self.registration.pk), 'receipt': image_upload('card.png')}, format='multipart', **self.headers)
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(Payment.objects.filter(method=Payment.Method.BALE, status=Payment.Status.PENDING).count(), 0)
+        self.assertEqual(Payment.objects.filter(method=Payment.Method.CARD, status=Payment.Status.PENDING).count(), 1)
 
     @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='real-token-not-used', BALE_TEST_WALLET_TOKEN='test-token', BALE_WEBHOOK_SECRET='secret')
     @patch('payments.bale.api_call')
