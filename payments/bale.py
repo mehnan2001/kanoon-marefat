@@ -160,6 +160,7 @@ def bale_message(kind, **values):
 def bale_message(kind, **values):
     test = TEST_PREFIX if is_test_mode() and kind in {'invoice_sent', 'waiting', 'financial_review', 'success'} else ''
     full_name = values.get('full_name') or 'ثبت‌نام‌کننده'
+    show_personal = bool(values.get('show_personal'))
     program = values.get('program') or ''
     amount = values.get('amount') or 0
     code = values.get('code') or ''
@@ -171,7 +172,8 @@ def bale_message(kind, **values):
         'invoice_sent': f'🧾 صورتحساب ثبت‌نام\\n\\nلطفاً برای تکمیل ثبت‌نام، هزینه برنامه را پرداخت کنید.\\n\\n📌 برنامه: {program}\\n💳 مبلغ قابل پرداخت: {format_toman(amount)} تومان\\n\\nپس از تأیید پرداخت، ثبت‌نام شما به‌صورت خودکار نهایی می‌شود.\\nنیازی به ارسال رسید نیست.\\n\\n🕌 {ORG_NAME}',
         'waiting': f'⏳ پرداخت شما در حال بررسی است\\n\\nاطلاعات پرداخت دریافت شده است. لطفاً تا مشخص شدن نتیجه، دوباره پرداخت نکنید.\\n\\n🕌 {ORG_NAME}',
         'financial_review': f'🔎 پرداخت شما نیازمند بررسی است\\n\\nاطلاعات پرداخت شما ثبت شده است، اما تأیید نهایی به بررسی بیشتری نیاز دارد. پس از بررسی، نتیجه اعلام خواهد شد.\\n\\n🕌 {ORG_NAME}',
-        'success': (f'✅ پرداخت موفق | ثبت‌نام نهایی شد\\n\\n{full_name} عزیز، ثبت‌نام شما با موفقیت نهایی شد. 🌹\\n\\n'
+        'success': (f'✅ پرداخت موفق | ثبت‌نام نهایی شد\\n\\n'
+                    f'{(full_name + " عزیز، ") if show_personal else ""}ثبت‌نام شما با موفقیت نهایی شد. 🌹\\n\\n'
                     f'━━━━━━━━━━━━━━\\n\\n📌 برنامه: {program}\\n\\n💰 مبلغ پرداختی: {format_toman(amount)} تومان\\n\\n'
                     f'🔖 کد پیگیری: {fa_digits(code)}\\n\\n━━━━━━━━━━━━━━\\n\\nدیگر نیازی به ارسال رسید یا انجام اقدام دیگری نیست.\\n\\nمشتاق دیدار شما هستیم. 💚\\n\\n🕌 {ORG_NAME}')
     }
@@ -187,8 +189,7 @@ def bale_sms_text(payment):
 
 
 def bale_confirmation_text(payment):
-    return bale_message('success', full_name=payment.registration.full_name,
-                        program=payment.registration.program.title,
+    return bale_message('success', program=payment.registration.program.title,
                         amount=payment.amount, code=payment.registration.tracking_code)
 
 
@@ -258,7 +259,8 @@ def send_invoice_for_start(update):
         return
     invoice_title = '🧾 صورتحساب ثبت‌نام'
     test_prefix = '🧪 پرداخت آزمایشی\n\n' if is_test_mode() else ''
-    description_tail = (f'\n\n💳 مبلغ قابل پرداخت: {format_toman(payment.amount)} تومان\n\n'
+    description_tail = (f'\n\n🔖 کد پیگیری: {fa_digits(payment.registration.tracking_code)}\n\n'
+        f'💳 مبلغ قابل پرداخت: {format_toman(payment.amount)} تومان\n\n'
         'پس از تأیید پرداخت، ثبت‌نام شما به‌صورت خودکار نهایی می‌شود.\n\n'
         'نیازی به ارسال رسید نیست.\n\n'
         f'🕌 {ORG_NAME}')
@@ -274,7 +276,6 @@ def send_invoice_for_start(update):
     if invoice_id is not None:
         payment.bale_invoice_id = str(invoice_id)
         payment.save(update_fields=['bale_invoice_id', 'updated_at'])
-    send_message(chat_id, bale_message('invoice_sent', program=payment.registration.program.title, amount=payment.amount))
 def finalize_verified_payment(payment, inquiry, successful, message):
     tx_id = successful.get('telegram_payment_charge_id')
     if not tx_id or inquiry.get('id') != tx_id or inquiry.get('status') != 'paid':

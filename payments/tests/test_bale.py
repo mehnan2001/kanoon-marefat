@@ -55,10 +55,7 @@ class BalePaymentTests(MediaAPITestCase):
     def test_start_sends_invoice_and_success_requires_inquiry(self, api_call):
         from payments.bale import handle_update, create_request
         payment, _ = create_request(self.registration.pk)
-        api_call.side_effect = [
-            {'message_id': 77}, {'message_id': 78},
-            {'id': 'tx-1', 'status': 'paid', 'amount': 3500000},
-        ]
+        api_call.side_effect = [{'message_id': 77}, {'id': 'tx-1', 'status': 'paid', 'amount': 3500000}]
         update = {'message': {'chat': {'id': 42}, 'text': '/start ' + payment.bale_payload, 'from': {'id': 42}}}
         handle_update(update)
         self.assertEqual(api_call.call_args_list[0].args[0], 'sendInvoice')
@@ -72,6 +69,8 @@ class BalePaymentTests(MediaAPITestCase):
         self.assertEqual(invoice_payload['prices'][0]['label'], 'هزینه ثبت‌نام')
         self.assertEqual(invoice_payload['prices'][0]['amount'], 3500000)
         self.assertEqual(invoice_payload['currency'], 'IRR')
+        self.assertEqual(len([call for call in api_call.call_args_list if call.args[0] == 'sendInvoice']), 1)
+        self.assertEqual(len([call for call in api_call.call_args_list if call.args[0] == 'sendMessage']), 0)
         payment.refresh_from_db(); self.assertEqual(payment.bale_invoice_id, '77')
         successful = {'currency': 'IRR', 'total_amount': 3500000, 'invoice_payload': payment.bale_payload,
                       'telegram_payment_charge_id': 'tx-1', 'provider_payment_charge_id': 'ref-1'}
@@ -79,6 +78,33 @@ class BalePaymentTests(MediaAPITestCase):
         payment.refresh_from_db(); self.registration.refresh_from_db()
         self.assertEqual(payment.status, Payment.Status.APPROVED)
         self.assertEqual(self.registration.status, Registration.Status.CONFIRMED)
+
+    @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='real-token-not-used', BALE_WEBHOOK_SECRET='secret')
+    @patch('payments.bale.api_call')
+    def test_invoice_and_success_do_not_expose_personal_name_to_guest_chat(self, api_call):
+        from payments.bale import bale_confirmation_text, create_request, handle_update
+        payment, _ = create_request(self.registration.pk)
+        api_call.return_value = {'message_id': 77}
+        handle_update({'message': {'chat': {'id': 42}, 'text': '/start ' + payment.bale_payload}})
+        invoice = next(call.args[1] for call in api_call.call_args_list if call.args[0] == 'sendInvoice')
+        self.assertNotIn(self.registration.full_name, invoice['description'])
+        self.assertIn(self.registration.tracking_code.translate(str.maketrans('0123456789', '۰۱۲۳۴۵۶۷۸۹')), invoice['description'])
+        self.assertNotIn(self.registration.full_name, bale_confirmation_text(payment))
+
+    @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='real-token-not-used', BALE_WEBHOOK_SECRET='secret')
+    @patch('payments.bale.api_call')
+    def test_start_message_counts_are_not_redundant(self, api_call):
+        from payments.bale import create_request, handle_update
+        handle_update({'message': {'chat': {'id': 42}, 'text': '/start'}})
+        self.assertEqual([call.args[0] for call in api_call.call_args_list], ['sendMessage'])
+        api_call.reset_mock()
+        handle_update({'message': {'chat': {'id': 42}, 'text': '/start invalid-payload'}})
+        self.assertEqual([call.args[0] for call in api_call.call_args_list], ['sendMessage'])
+        api_call.reset_mock()
+        payment, _ = create_request(self.registration.pk)
+        api_call.return_value = {'message_id': 77}
+        handle_update({'message': {'chat': {'id': 42}, 'text': '/start ' + payment.bale_payload}})
+        self.assertEqual([call.args[0] for call in api_call.call_args_list], ['sendInvoice'])
 
     @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='real-token-not-used', BALE_WEBHOOK_SECRET='secret')
     @patch('payments.bale.api_call')
