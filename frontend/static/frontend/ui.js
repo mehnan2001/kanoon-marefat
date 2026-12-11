@@ -213,14 +213,14 @@ export function bindCopyAccessible(root) {
       event.stopPropagation();
       const value = String(button.dataset.copy || "").replace(/\s+/g, "");
       try {
-        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
-        else {
+        try { if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value); else throw new Error("clipboard_unavailable"); }
+        catch {
           const field = document.createElement("textarea");
           field.value = value; field.setAttribute("readonly", "");
           field.style.position = "fixed"; field.style.opacity = "0";
           document.body.appendChild(field); field.select();
-          if (!document.execCommand("copy")) throw new Error("copy_failed");
-          field.remove();
+          try { if (!document.execCommand("copy")) throw new Error("copy_failed"); }
+          finally { field.remove(); }
         }
         if (label) label.textContent = "✓ کپی شد"; else button.textContent = "✓ کپی شد";
         window.setTimeout(() => { if (label) label.textContent = original; else button.textContent = original; }, 2000);

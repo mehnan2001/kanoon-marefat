@@ -21,6 +21,7 @@ from rest_framework.authtoken.models import Token
 from core.testing import image_upload
 from news.models import Article
 from payments.models import PaymentConfiguration
+from registrations.models import Registration
 from programs.models import Program, FormField
 from .playwright_config import launch_browser
 
@@ -436,6 +437,18 @@ class BrowserFlowTests(StaticLiveServerTestCase):
             expect(page.locator('.prayer-error')).to_contain_text('دریافت اوقات شرعی ممکن نشد')
         finally:
             context.close()
+
+    def test_tracking_card_copy_writes_unspaced_card_number(self):
+        registration=Registration.objects.create(program=self.paid,full_name='Copy test',phone='09123456789',amount=120000,status='awaiting_payment',review_state='approved')
+        self.context.grant_permissions(['clipboard-read','clipboard-write'],origin=self.live_server_url)
+        self.visit('/track/')
+        self.page.locator('#tracking-code').fill(registration.tracking_code)
+        self.page.locator('#public-status-form button[type=submit]').click()
+        self.page.locator('[data-copy]').first.click()
+        copied=self.page.evaluate('navigator.clipboard.readText()')
+        self.assertEqual(copied,'6037991234567890')
+        self.assertIn('کپی شد',self.page.locator('[data-copy]').first.inner_text())
+        self.assertFalse(self.js_errors,self.js_errors)
 
     @override_settings(DEBUG=True,DJANGO_ENV='development',OTP_PROVIDER='console',OTP_DEVELOPMENT_EXPLICIT=True)
     def test_guest_dynamic_registration_receipt_review_and_tracking(self):

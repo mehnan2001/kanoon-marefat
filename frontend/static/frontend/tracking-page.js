@@ -102,6 +102,7 @@ export function otpTrackPage() {
           bindCopyAccessible(result);
         }
         result.insertAdjacentHTML('beforeend','<button type="button" class="text-link tracking-new-search" data-new-search>پیگیری ثبت‌نام دیگر</button>');
+        bindCopyAccessible(result);
         statusForm.hidden=true;root.querySelector('.tracking-form-intro').hidden=true;
         result.hidden=false;
         result.querySelector("h1").focus({preventScroll:true});
