@@ -107,6 +107,15 @@ SPECTACULAR_SETTINGS = {
 }
 PAYMENT_GATEWAY_BACKEND = os.environ.get('PAYMENT_GATEWAY_BACKEND', '')
 PAYMENT_CALLBACK_URL = os.environ.get('PAYMENT_CALLBACK_URL', '')
+BALE_BOT_TOKEN = os.environ.get('BALE_BOT_TOKEN', '')
+BALE_WALLET_TOKEN = os.environ.get('BALE_WALLET_TOKEN', '')
+BALE_TEST_WALLET_TOKEN = os.environ.get('BALE_TEST_WALLET_TOKEN', 'WALLET-TEST-1111111111111111')
+BALE_BOT_DEEPLINK_TEMPLATE = os.environ.get('BALE_BOT_DEEPLINK_TEMPLATE', 'https://ble.ir/{username}?start={payload}')
+BALE_PAYMENT_EXPIRY_MINUTES = int(os.environ.get('BALE_PAYMENT_EXPIRY_MINUTES', '30'))
+BALE_API_TIMEOUT = float(os.environ.get('BALE_API_TIMEOUT', '10'))
+BALE_WEBHOOK_SECRET = os.environ.get('BALE_WEBHOOK_SECRET', '')
+BALE_GUEST_GRANT_SECONDS = int(os.environ.get('BALE_GUEST_GRANT_SECONDS', '600'))
+BALE_TEST_SMS_ENABLED = os.environ.get('BALE_TEST_SMS_ENABLED', 'false').lower() == 'true'
 
 TINYMCE_DEFAULT_CONFIG = {
     'height': 450, 'language': 'fa', 'directionality': 'rtl', 'license_key': 'gpl',

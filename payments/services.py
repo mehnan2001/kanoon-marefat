@@ -8,21 +8,30 @@ from .gateways import get_gateway, GatewayUnavailable
 from .models import Payment, PaymentConfiguration
 
 
-def ensure_payable(registration,allow_correction=False):
+def ensure_payable(registration,allow_correction=False,ignore_payment_id=None):
     if registration.program.requires_initial_approval and registration.review_state not in {'awaiting_receipt', 'needs_correction'}:
-        raise ValidationError('تأیید اولیه مدیر برای پرداخت این ثبت‌نام هنوز انجام نشده است.')
+        raise ValidationError('ثبت‌نام شما هنوز در انتظار بررسی اولیه است. پس از تأیید، امکان پرداخت فراهم خواهد شد.')
     if registration.review_state=='needs_correction' and not allow_correction:
         raise ValidationError('از فرم اصلاح ثبت‌نام برای ارسال موارد مجاز استفاده کنید.')
     if registration.status != Registration.Status.AWAITING_PAYMENT or registration.amount <= 0:
-        raise ValidationError('این ثبت‌نام قابل پرداخت نیست.')
-    if registration.payments.filter(status=Payment.Status.PENDING).exists():
-        raise ValidationError('یک پرداخت در انتظار بررسی دارید.')
+        raise ValidationError('درخواست پرداخت در حال حاضر امکان‌پذیر نیست. لطفاً وضعیت ثبت‌نام را بررسی کنید.')
+    pending = registration.payments.filter(status=Payment.Status.PENDING)
+    if ignore_payment_id:
+        pending = pending.exclude(pk=ignore_payment_id)
+    if pending.exists():
+        raise ValidationError('پرداخت شما در حال بررسی است. لطفاً تا مشخص شدن نتیجه، دوباره پرداخت نکنید.')
 
 
 @transaction.atomic
 def submit_receipt(*, registration_id, receipt, reference='', paid_at=None,for_correction=False):
     from registrations.review import locked_registration
     _, registration = locked_registration(registration_id)
+    # Starting Bale is not a receipt.  Choosing card-to-card explicitly
+    # supersedes an unfinished Bale attempt while retaining its audit row.
+    registration.payments.filter(method=Payment.Method.BALE, status=Payment.Status.PENDING).update(
+        status=Payment.Status.REJECTED, error_code='replaced_by_card',
+        review_note='پرداخت بله تکمیل نشد و کاربر کارت‌به‌کارت را انتخاب کرد.',
+        reviewed_at=timezone.now(), updated_at=timezone.now())
     ensure_payable(registration,allow_correction=for_correction)
     configuration = PaymentConfiguration.objects.filter(pk=1, card_enabled=True).first()
     if not configuration or not configuration.card_number or not configuration.card_holder:
@@ -32,7 +41,7 @@ def submit_receipt(*, registration_id, receipt, reference='', paid_at=None,for_c
     if not for_correction:
         from registrations.review import event
         registration.review_state='awaiting_review'
-        event(registration,'receipt_submitted',public_message='رسید دریافت شد و در انتظار بررسی مدیر است.')
+        event(registration,'receipt_submitted',public_message='رسید پرداخت شما دریافت شد و در انتظار بررسی مسئول ثبت‌نام است.')
         registration.save(update_fields=['review_state','review_history','updated_at'])
     from registrations.notifications import queue_notification,approval_key
     if not for_correction:

@@ -44,7 +44,7 @@ class PublicTrackingTests(MediaAPITestCase):
         with patch('registrations.otp.get_provider') as provider:
             response=self.lookup()
         self.assertEqual(response.status_code,200,response.data)
-        self.assertEqual(set(response.data),{'tracking_code','program_title','state','status_label','message','reason','details_require_otp','actions'})
+        self.assertEqual(set(response.data),{'tracking_code','program_title','amount','state','status_label','message','reason','details_require_otp','actions','deadline','expired_at','bale_pending_verification','bale_guest_grant'})
         self.assertEqual(response.data['state'],'awaiting_receipt')
         self.assertEqual(response.data['actions'],[{'key':'receipt','label':'ارسال رسید'}])
         for private in [str(self.row.pk),'PRIVATE-NAME','PRIVATE-ANSWER',self.row.phone,self.row.email]:
@@ -84,6 +84,14 @@ class PublicTrackingTests(MediaAPITestCase):
         self.row.status='awaiting_payment';self.row.review_state='';self.row.save()
         Payment.objects.create(registration=self.row,amount=100,status='pending')
         self.assertEqual(self.lookup().data['state'],'awaiting_review')
+
+    def test_pending_bale_stays_payable_and_is_not_receipt_review(self):
+        Payment.objects.create(registration=self.row, amount=100, method='bale', status='pending',
+                               expires_at=timezone.now() + timedelta(minutes=10), error_code='awaiting_bale_inquiry')
+        response=self.lookup()
+        self.assertEqual(response.data['state'], 'awaiting_receipt')
+        self.assertTrue(response.data['bale_pending_verification'])
+        self.assertEqual([item['key'] for item in response.data['actions']], ['receipt'])
 
     def test_code_only_cannot_view_answers_upload_receipt_or_correct(self):
         self.assertEqual(self.lookup().status_code,200)

@@ -50,7 +50,7 @@ class RegistrationViewSet(PrivateResponseMixin, mixins.ListModelMixin, mixins.Cr
         previous=data.pop('challenge_id',None)
         challenge=request_otp(ip=BaseThrottle().get_ident(request),previous_challenge=previous,**data)
         return Response({'challenge_id':str(challenge.pk),'expires_in':TTL,'resend_after':RESEND,
-                         'message':'کد تأیید ارسال شد؛ آن را در کادر زیر وارد کنید.'})
+                         'message':'کد تأیید ارسال شد. آن را در کادر زیر وارد کنید.'})
 
     @extend_schema(request=OTPVerifySerializer,responses=OTPVerifiedSerializer)
     @action(detail=False,methods=['post'],url_path='otp-verify')

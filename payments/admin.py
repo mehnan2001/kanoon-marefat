@@ -22,7 +22,9 @@ class PaymentAdmin(admin.ModelAdmin):
     list_filter = ['status', 'method']
     search_fields = ['registration__full_name', 'registration__phone', 'reference']
     readonly_fields = ['registration', 'method', 'amount', 'receipt_download', 'reference', 'paid_at', 'status',
-                       'reviewed_by', 'reviewed_at', 'created_at', 'updated_at', 'gateway', 'authority']
+                       'reviewed_by', 'reviewed_at', 'created_at', 'updated_at', 'gateway', 'authority',
+                       'bale_payload', 'bale_invoice_id', 'external_transaction_id', 'expires_at', 'error_code', 'provider_data',
+                       'bale_notification_status', 'bale_notification_attempts', 'bale_notification_error', 'bale_notified_at', 'sms_notification_status']
     fields = readonly_fields + ['review_note']
     actions = ['approve_payments', 'reject_payments']
 

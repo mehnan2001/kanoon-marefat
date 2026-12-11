@@ -1,4 +1,5 @@
 from django.conf import settings
+import hmac
 from django.http import FileResponse, Http404
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiTypes
 from rest_framework import mixins, viewsets, status
@@ -11,8 +12,9 @@ from core.mixins import PrivateResponseMixin
 from registrations.permissions import check_registration_access
 from .models import Payment, PaymentConfiguration
 from .serializers import (PaymentSerializer, ReceiptSubmitSerializer, ReviewSerializer,
-                          PaymentConfigurationSerializer, OnlineStartSerializer)
+                          PaymentConfigurationSerializer, OnlineStartSerializer, BaleGuestStartSerializer)
 from . import services
+from . import bale
 
 
 class PaymentConfigurationView(APIView):
@@ -34,16 +36,33 @@ class PaymentConfigurationView(APIView):
         if not configuration.card_enabled and not request.user.is_staff:
             data.update(card_number='', card_holder='', bank_name='', instructions='')
         data['online_enabled'] = bool(settings.PAYMENT_GATEWAY_BACKEND and settings.PAYMENT_CALLBACK_URL)
+        data['bale_configured'] = bool(configuration.bale_enabled and configuration.bale_username and settings.BALE_BOT_TOKEN and (settings.BALE_TEST_WALLET_TOKEN if configuration.bale_test_mode else settings.BALE_WALLET_TOKEN) and settings.BALE_WEBHOOK_SECRET)
         data['currency'] = 'IRT'
         return Response(data)
 
     @extend_schema(request=PaymentConfigurationSerializer, responses=PaymentConfigurationSerializer)
     def put(self, request):
         configuration = PaymentConfiguration.objects.filter(pk=1).first() or PaymentConfiguration()
-        serializer = PaymentConfigurationSerializer(configuration, data=request.data)
+        serializer = PaymentConfigurationSerializer(configuration, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data)
+
+
+class BaleWebhookView(APIView):
+    """Bale's documented setWebhook accepts only a URL, so authenticate in it."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request, webhook_secret):
+        configured_secret = settings.BALE_WEBHOOK_SECRET
+        if not configured_secret or not webhook_secret or not hmac.compare_digest(webhook_secret, configured_secret):
+            return Response({'detail': 'invalid webhook'}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            bale.handle_update(request.data)
+        except Exception:
+            return Response({'detail': 'webhook processing failed'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response({'ok': True})
 
 
 class PaymentViewSet(PrivateResponseMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
@@ -123,6 +142,37 @@ class PaymentViewSet(PrivateResponseMixin, mixins.ListModelMixin, mixins.Retriev
         check_registration_access(request, registration)
         payment, url = services.start_online(registration_id=registration.pk)
         return Response({'payment': payment.pk, 'redirect_url': url}, status=status.HTTP_201_CREATED)
+
+    @extend_schema(request=OnlineStartSerializer, responses={201: OpenApiTypes.OBJECT})
+    @action(detail=False, methods=['post'], url_path='bale-start')
+    def bale_start(self, request):
+        guest_mode = bool(request.data.get('guest_grant'))
+        serializer = BaleGuestStartSerializer(data=request.data) if guest_mode else OnlineStartSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        guest_grant = serializer.validated_data.get('guest_grant')
+        if guest_grant:
+            from django.core import signing
+            from registrations.models import Registration
+            try:
+                grant = signing.loads(guest_grant, max_age=settings.BALE_GUEST_GRANT_SECONDS,
+                                      salt='payments.bale.guest-start.v1')
+            except signing.BadSignature:
+                from rest_framework.exceptions import PermissionDenied
+                raise PermissionDenied('مجوز شروع پرداخت بله معتبر یا فعال نیست.')
+            registration = Registration.objects.filter(pk=grant.get('registration')).first()
+            if not registration or grant.get('operation') != 'bale_start' or grant.get('version') != registration.tracking_access_version:
+                from rest_framework.exceptions import PermissionDenied
+                raise PermissionDenied('مجوز شروع پرداخت بله به این ثبت‌نام مربوط نیست.')
+        else:
+            registration = serializer.validated_data['registration']
+            check_registration_access(request, registration)
+        payment, redirect_url = bale.create_request(registration.pk)
+        return Response({'payment': payment.pk, 'redirect_url': redirect_url, 'expires_at': payment.expires_at}, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'], url_path='bale-inquire', permission_classes=[IsAdminUser])
+    def bale_inquire(self, request, pk=None):
+        payment = bale.inquire_payment(self.get_object().pk)
+        return Response(self.get_serializer(payment).data)
 
     @extend_schema(request=None, responses=PaymentSerializer)
     @action(detail=True, methods=['post'], url_path='online-verify')

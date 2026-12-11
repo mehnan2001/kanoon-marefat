@@ -5,7 +5,7 @@ from rest_framework.permissions import AllowAny
 from news.views import ArticleViewSet, ArticleImageViewSet, InlineImageUploadView
 from programs.views import ProgramViewSet
 from registrations.views import RegistrationViewSet
-from payments.views import PaymentViewSet, PaymentConfigurationView
+from payments.views import PaymentViewSet, PaymentConfigurationView, BaleWebhookView
 from frontend.management_api import ManagementOverviewView
 from sitecontent.views import GalleryImageViewSet
 from sitecontent.prayer_views import PrayerTimesView
@@ -34,6 +34,7 @@ urlpatterns = [
     path('management/overview/', ManagementOverviewView.as_view(), name='management-overview'),
     path('auth/', include('accounts.api.urls')),
     path('payment-settings/', PaymentConfigurationView.as_view(), name='payment-settings'),
+    path('payments/bale-webhook/<str:webhook_secret>/', BaleWebhookView.as_view(), name='payment-bale-webhook'),
     path('news-inline-images/', InlineImageUploadView.as_view(), name='news-inline-image-upload'),
     path('prayer-times/', PrayerTimesView.as_view(), name='prayer-times'),
     path('', include(router.urls)),

@@ -13,40 +13,21 @@ from .mobile import normalize_mobile
 from .models import RegistrationNotification
 from .otp_providers import get_provider
 
-TEXTS={
-    'initial_approved':'تأیید اولیه ثبت‌نام شما انجام شد.\nکد پیگیری: {code}\nلطفاً در مهلت مقرر پرداخت و ارسال رسید را انجام دهید.',
-    'paid_created':'درخواست ثبت‌نام شما ثبت شد.\nکد پیگیری: {code}\nبرای تکمیل ثبت‌نام، هزینه برنامه را پرداخت و رسید را ارسال کنید.',
-    'free_confirmed':'ثبت‌نام شما با موفقیت تأیید شد.\nکد پیگیری: {code}',
-    'receipt_received':'رسید پرداخت شما دریافت شد.\nکد پیگیری: {code}\nلطفاً منتظر بررسی مسئول کانون باشید.',
-    'approved':'ثبت‌نام شما تأیید شد.\nکد پیگیری: {code}',
-    'correct_receipt':'رسید پرداخت شما نیازمند اصلاح است.\nکد پیگیری: {code}\nبرای مشاهده توضیحات و ارسال رسید جدید به بخش پیگیری ثبت‌نام مراجعه کنید.',
-    'correct_information':'اطلاعات ثبت‌نام شما نیازمند اصلاح است.\nکد پیگیری: {code}\nبرای مشاهده توضیحات و اصلاح اطلاعات به بخش پیگیری ثبت‌نام مراجعه کنید.',
-    'rejected':'درخواست ثبت‌نام شما رد شد.\nکد پیگیری: {code}\nدلیل را در صفحه پیگیری ثبت‌نام مشاهده کنید.',
-    'cancelled':'ثبت‌نام شما لغو شد.\nکد پیگیری: {code}',
-}
-
-TEXTS.update({
-    'awaiting_initial_approval': 'درخواست ثبت‌نام شما در انتظار بررسی اولیه مسجد است.\nکد پیگیری: {code}',
-    'initial_expired': 'مهلت بررسی اولیه ثبت‌نام شما به پایان رسید.\nکد پیگیری: {code}',
-    'payment_expired': 'مهلت پرداخت و ارسال رسید ثبت‌نام شما به پایان رسید.\nکد پیگیری: {code}',
-})
-
-# Final, user-approved notification copy. Each entry is complete so the
-# common prefix cannot duplicate the program name or tracking code.
+# One canonical set of user-facing notification templates is used by the
+# outbox and all registration/payment events.
 TEXTS = {
-    'free_confirmed': 'مسجدالمهدی\nثبت‌نام شما در «{program}» با موفقیت نهایی شد.\nکد پیگیری: {code}',
-    'paid_created': 'مسجدالمهدی\nدرخواست ثبت‌نام شما در «{program}» ثبت شد.\nبرای تکمیل ثبت‌نام، هزینه را پرداخت و رسید را ارسال کنید.\nکد پیگیری: {code}',
-    'awaiting_initial_approval': 'مسجدالمهدی\nدرخواست ثبت‌نام شما در «{program}» ثبت شد و در انتظار بررسی اولیه است.\nکد پیگیری: {code}',
-    'initial_approved': 'مسجدالمهدی\nثبت‌نام شما در «{program}» تأیید اولیه شد.\nتا ۲۴ ساعت آینده، هزینه را پرداخت و رسید را در سایت ارسال کنید.\nکد پیگیری: {code}',
-    'receipt_received': 'مسجدالمهدی\nرسید پرداخت شما برای «{program}» دریافت شد و در انتظار بررسی است.\nکد پیگیری: {code}',
-    'approved': 'مسجدالمهدی\nثبت‌نام شما در «{program}» تأیید و نهایی شد.\nکد پیگیری: {code}',
-    'correct_receipt': 'مسجدالمهدی\nرسید پرداخت شما برای «{program}» نیازمند اصلاح است.\nلطفاً برای مشاهده توضیحات و ارسال رسید جدید به بخش پیگیری مراجعه کنید.\nکد پیگیری: {code}',
-    'correct_information': 'مسجدالمهدی\nاطلاعات ثبت‌نام شما در «{program}» نیازمند اصلاح است.\nلطفاً برای مشاهده توضیحات و انجام اصلاحات به بخش پیگیری مراجعه کنید.\nکد پیگیری: {code}',
-    'rejected': 'مسجدالمهدی\nدرخواست ثبت‌نام شما در «{program}» تأیید نشد.\nبرای مشاهده دلیل به بخش پیگیری ثبت‌نام مراجعه کنید.\nکد پیگیری: {code}',
-    'cancelled': 'مسجدالمهدی\nثبت‌نام شما در «{program}» لغو شد.\nبرای مشاهده جزئیات به بخش پیگیری ثبت‌نام مراجعه کنید.\nکد پیگیری: {code}',
-    'payment_expired': 'مسجدالمهدی\nمهلت پرداخت و ارسال رسید برای «{program}» به پایان رسید.\nبه همین دلیل درخواست ثبت‌نام شما لغو شد.\nکد پیگیری: {code}',
-    # Historical only: no current code path creates this event.
-    'initial_expired': 'مسجدالمهدی\nمهلت بررسی اولیه ثبت‌نام برای «{program}» به پایان رسید.\nکد پیگیری: {code}',
+    'free_confirmed': 'مسجدالمهدی (عج)\nثبت‌نام شما در «{program}» با موفقیت نهایی شد.\nمشتاق دیدار شما هستیم.\nکد پیگیری: {code}',
+    'paid_created': 'مسجدالمهدی (عج)\nدرخواست ثبت‌نام شما در «{program}» ثبت شد.\nبرای نهایی شدن ثبت‌نام، پرداخت و رسید کارت‌به‌کارت را در صورت انتخاب این روش تکمیل کنید.\nکد پیگیری: {code}',
+    'awaiting_initial_approval': 'مسجدالمهدی (عج)\nدرخواست ثبت‌نام شما در «{program}» ثبت شد و در انتظار بررسی اولیه است.\nکد پیگیری: {code}',
+    'initial_approved': 'مسجدالمهدی (عج)\nثبت‌نام شما در «{program}» تأیید اولیه شد.\nلطفاً در مهلت تعیین‌شده، از طریق سایت پرداخت را تکمیل کنید.\nکد پیگیری: {code}',
+    'receipt_received': 'مسجدالمهدی (عج)\nرسید پرداخت شما برای «{program}» دریافت شد و در انتظار بررسی است.\nنتیجه پس از بررسی اعلام خواهد شد.\nکد پیگیری: {code}',
+    'approved': 'مسجدالمهدی (عج)\nثبت‌نام شما در «{program}» با موفقیت نهایی شد.\nمشتاق دیدار شما هستیم.\nکد پیگیری: {code}',
+    'correct_receipt': 'مسجدالمهدی (عج)\nرسید پرداخت شما برای «{program}» نیازمند اصلاح است.\nلطفاً برای مشاهده توضیحات و ارسال رسید جدید به سایت مراجعه کنید.\nکد پیگیری: {code}',
+    'correct_information': 'مسجدالمهدی (عج)\nاطلاعات ثبت‌نام شما در «{program}» نیازمند اصلاح است.\nلطفاً توضیحات اعلام‌شده را مشاهده و اطلاعات خود را تکمیل کنید.\nکد پیگیری: {code}',
+    'rejected': 'مسجدالمهدی (عج)\nدرخواست ثبت‌نام شما در «{program}» تأیید نشد.\nبرای مشاهده توضیحات به صفحه پیگیری مراجعه کنید.\nکد پیگیری: {code}',
+    'cancelled': 'مسجدالمهدی (عج)\nثبت‌نام شما در «{program}» لغو شد.\nکد پیگیری: {code}',
+    'payment_expired': 'مسجدالمهدی (عج)\nمهلت پرداخت هزینه ثبت‌نام در «{program}» به پایان رسید و ثبت‌نام شما نهایی نشد.\nکد پیگیری: {code}',
+    'initial_expired': 'مسجدالمهدی (عج)\nمهلت بررسی اولیه ثبت‌نام برای «{program}» به پایان رسید.\nبرای اطلاع از وضعیت به صفحه پیگیری مراجعه کنید.\nکد پیگیری: {code}',
 }
 
 
@@ -74,11 +55,11 @@ def approval_key(registration):
     return 'approved:'+(resubmission or 'initial')
 
 
-def queue_notification(registration,event_key,kind):
+def queue_notification(registration,event_key,kind,text_override=None):
     try: mobile=normalize_mobile(registration.phone)
     except ValueError: mobile=''
     row,created=RegistrationNotification.objects.get_or_create(registration=registration,event_key=event_key,
-        defaults={'kind':kind,'mobile':mobile,'text':notification_text(registration, kind),
+        defaults={'kind':kind,'mobile':mobile,'text':text_override or notification_text(registration, kind),
                   'status':'pending' if mobile else 'skipped','error_code':'' if mobile else 'invalid_mobile'})
     if created and mobile:
         transaction.on_commit(lambda:deliver(row.pk),robust=True)
