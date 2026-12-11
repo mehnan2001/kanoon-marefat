@@ -66,7 +66,7 @@ def api_call(method, payload):
 
 
 def send_message(chat_id, text):
-    return api_call('sendMessage', {'chat_id': chat_id, 'text': text, 'parse_mode': 'HTML'})
+    return api_call('sendMessage', {'chat_id': chat_id, 'text': text})
 
 
 def bale_confirmation_text(payment):
@@ -164,18 +164,18 @@ def bale_message(kind, **values):
     amount = values.get('amount') or 0
     code = values.get('code') or ''
     messages = {
-        'welcome': f'👋 <b>به {ORG_NAME} خوش آمدید</b>\\n\\nاز طریق این بازو می‌توانید هزینه ثبت‌نام خود در برنامه‌های مسجدالمهدی را پرداخت کنید.\\n\\nبرای شروع، به سایت مراجعه کرده و گزینه «پرداخت در بله» را انتخاب کنید.\\n\\n🕌 {ORG_NAME}',
-        'invalid': f'⚠️ <b>لینک پرداخت معتبر نیست</b>\\n\\nلطفاً به صفحه پیگیری ثبت‌نام در سایت مراجعه کرده و دوباره گزینه «پرداخت در بله» را انتخاب کنید.\\n\\n🕌 {ORG_NAME}',
-        'already_paid': f'✅ <b>ثبت‌نام شما نهایی شده است</b>\\n\\nهزینه این ثبت‌نام قبلاً پرداخت و تأیید شده است. نیازی به پرداخت دوباره نیست.\\n\\n🕌 {ORG_NAME}',
-        'not_payable': f'ℹ️ <b>پرداخت در حال حاضر امکان‌پذیر نیست</b>\\n\\nلطفاً برای مشاهده وضعیت ثبت‌نام و اقدام بعدی به سایت مراجعه کنید.\\n\\n🕌 {ORG_NAME}',
-        'invoice_sent': f'🧾 <b>صورتحساب ثبت‌نام</b>\\n\\nلطفاً برای تکمیل ثبت‌نام، هزینه برنامه را پرداخت کنید.\\n\\n📌 برنامه: {escape_html(program)}\\n💳 مبلغ قابل پرداخت: {format_toman(amount)} تومان\\n\\nپس از تأیید پرداخت، ثبت‌نام شما به‌صورت خودکار نهایی می‌شود.\\nنیازی به ارسال رسید نیست.\\n\\n🕌 {ORG_NAME}',
-        'waiting': f'⏳ <b>پرداخت شما در حال بررسی است</b>\\n\\nاطلاعات پرداخت دریافت شده است. لطفاً تا مشخص شدن نتیجه، دوباره پرداخت نکنید.\\n\\n🕌 {ORG_NAME}',
-        'financial_review': f'🔎 <b>پرداخت شما نیازمند بررسی است</b>\\n\\nاطلاعات پرداخت شما ثبت شده است، اما تأیید نهایی به بررسی بیشتری نیاز دارد. پس از بررسی، نتیجه اعلام خواهد شد.\\n\\n🕌 {ORG_NAME}',
-        'success': (f'✅ <b>پرداخت موفق | ثبت‌نام نهایی شد</b>\\n\\n{escape_html(full_name)} عزیز، ثبت‌نام شما با موفقیت نهایی شد. 🌹\\n\\n'
-                    f'━━━━━━━━━━━━━━\\n\\n📌 <b>برنامه:</b> {escape_html(program)}\\n\\n💰 <b>مبلغ پرداختی:</b> {format_toman(amount)} تومان\\n\\n'
-                    f'🔖 <b>کد پیگیری:</b> {fa_digits(code)}\\n\\n━━━━━━━━━━━━━━\\n\\nدیگر نیازی به ارسال رسید یا انجام اقدام دیگری نیست.\\n\\nمشتاق دیدار شما هستیم. 💚\\n\\n🕌 {ORG_NAME}')
+        'welcome': f'👋 به {ORG_NAME} خوش آمدید\\n\\nاز طریق این بازو می‌توانید هزینه ثبت‌نام خود در برنامه‌های مسجدالمهدی را پرداخت کنید.\\n\\nبرای شروع، به سایت مراجعه کرده و گزینه «پرداخت در بله» را انتخاب کنید.\\n\\n🕌 {ORG_NAME}',
+        'invalid': f'⚠️ لینک پرداخت معتبر نیست\\n\\nلطفاً به صفحه پیگیری ثبت‌نام در سایت مراجعه کرده و دوباره گزینه «پرداخت در بله» را انتخاب کنید.\\n\\n🕌 {ORG_NAME}',
+        'already_paid': f'✅ ثبت‌نام شما نهایی شده است\\n\\nهزینه این ثبت‌نام قبلاً پرداخت و تأیید شده است. نیازی به پرداخت دوباره نیست.\\n\\n🕌 {ORG_NAME}',
+        'not_payable': f'ℹ️ پرداخت در حال حاضر امکان‌پذیر نیست\\n\\nلطفاً برای مشاهده وضعیت ثبت‌نام و اقدام بعدی به سایت مراجعه کنید.\\n\\n🕌 {ORG_NAME}',
+        'invoice_sent': f'🧾 صورتحساب ثبت‌نام\\n\\nلطفاً برای تکمیل ثبت‌نام، هزینه برنامه را پرداخت کنید.\\n\\n📌 برنامه: {program}\\n💳 مبلغ قابل پرداخت: {format_toman(amount)} تومان\\n\\nپس از تأیید پرداخت، ثبت‌نام شما به‌صورت خودکار نهایی می‌شود.\\nنیازی به ارسال رسید نیست.\\n\\n🕌 {ORG_NAME}',
+        'waiting': f'⏳ پرداخت شما در حال بررسی است\\n\\nاطلاعات پرداخت دریافت شده است. لطفاً تا مشخص شدن نتیجه، دوباره پرداخت نکنید.\\n\\n🕌 {ORG_NAME}',
+        'financial_review': f'🔎 پرداخت شما نیازمند بررسی است\\n\\nاطلاعات پرداخت شما ثبت شده است، اما تأیید نهایی به بررسی بیشتری نیاز دارد. پس از بررسی، نتیجه اعلام خواهد شد.\\n\\n🕌 {ORG_NAME}',
+        'success': (f'✅ پرداخت موفق | ثبت‌نام نهایی شد\\n\\n{full_name} عزیز، ثبت‌نام شما با موفقیت نهایی شد. 🌹\\n\\n'
+                    f'━━━━━━━━━━━━━━\\n\\n📌 برنامه: {program}\\n\\n💰 مبلغ پرداختی: {format_toman(amount)} تومان\\n\\n'
+                    f'🔖 کد پیگیری: {fa_digits(code)}\\n\\n━━━━━━━━━━━━━━\\n\\nدیگر نیازی به ارسال رسید یا انجام اقدام دیگری نیست.\\n\\nمشتاق دیدار شما هستیم. 💚\\n\\n🕌 {ORG_NAME}')
     }
-    return (test + messages[kind]).replace('\\\\n', '\n')
+    return (test + messages[kind]).replace('\\n', '\n')
 
 
 def bale_sms_text(payment):
@@ -214,7 +214,7 @@ def send_bale_confirmation(payment_id, retry=False):
         url = public_tracking_url()
         if url:
             markup = {'inline_keyboard': [[{'text': 'مشاهده وضعیت ثبت‌نام', 'url': url}]]}
-        payload = {'chat_id': chat_id, 'text': bale_confirmation_text(payment), 'parse_mode': 'HTML'}
+        payload = {'chat_id': chat_id, 'text': bale_confirmation_text(payment)}
         if markup:
             payload['reply_markup'] = markup
         api_call('sendMessage', payload)

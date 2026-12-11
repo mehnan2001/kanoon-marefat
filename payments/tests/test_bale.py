@@ -32,6 +32,26 @@ class BalePaymentTests(MediaAPITestCase):
 
     @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='real-token-not-used', BALE_WEBHOOK_SECRET='secret')
     @patch('payments.bale.api_call')
+    def test_bale_messages_are_plain_text_with_real_newlines(self, api_call):
+        from payments.bale import bale_message, send_message
+        values = {'full_name': 'علی رضایی', 'program': 'اردوی طبیعت', 'amount': 100000, 'code': '0123456789'}
+        kinds = ['welcome', 'invalid', 'already_paid', 'not_payable', 'invoice_sent', 'waiting', 'financial_review', 'success']
+        for kind in kinds:
+            text = bale_message(kind, **values)
+            self.assertNotIn('<b>', text)
+            self.assertNotIn('</b>', text)
+            self.assertNotIn(r'\n', text)
+            self.assertTrue(text.endswith('🕌 مسجدالمهدی (عج)'))
+        success = bale_message('success', **values)
+        self.assertIn('۱۰۰٬۰۰۰ تومان', success)
+        self.assertIn('۰۱۲۳۴۵۶۷۸۹', success)
+        send_message(42, success)
+        payload = api_call.call_args.args[1]
+        self.assertEqual(payload['text'], success)
+        self.assertNotIn('parse_mode', payload)
+
+    @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='real-token-not-used', BALE_WEBHOOK_SECRET='secret')
+    @patch('payments.bale.api_call')
     def test_start_sends_invoice_and_success_requires_inquiry(self, api_call):
         from payments.bale import handle_update, create_request
         payment, _ = create_request(self.registration.pk)
