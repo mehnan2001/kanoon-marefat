@@ -1,10 +1,9 @@
 from collections import Counter
-from contextlib import nullcontext
 from django.apps import apps
 from django.core.management.base import BaseCommand
 from django.core.files.storage import default_storage
 from django.db import models
-from django.core.cache import cache
+from django.db import transaction
 from sitecontent.appearance import clear_template_settings_cache
 from core.image_optimization import optimize_file
 
@@ -18,6 +17,16 @@ class Command(BaseCommand):
         parser.add_argument('--force', action='store_true')
 
     def handle(self, *args, **options):
+        if options['dry_run']:
+            return self._run(options)
+        # A row lock works across worker processes and production instances
+        # sharing the database, unlike LocMemCache or a local filesystem lock.
+        with transaction.atomic():
+            from sitecontent.models import TemplateSettings
+            TemplateSettings.objects.select_for_update().get_or_create(pk=1)
+            return self._run(options)
+
+    def _run(self, options):
         names = set()
         scopes = {'hero': {'sitecontent'}, 'programs': {'programs'}, 'news': {'news'}, 'gallery': {'sitecontent'}}
         allowed = None if options['scope'] == 'all' else scopes[options['scope']]

@@ -5,6 +5,7 @@ from rest_framework.response import Response
 from drf_spectacular.utils import extend_schema
 
 from core.permissions import StaffWritePublicRead
+from core.image_optimization import optimized_url
 from .models import Article, ArticleImage
 from .serializers import ArticleSerializer, ArticleImageSerializer, InlineImageSerializer, InlineImageResponseSerializer
 
@@ -38,4 +39,4 @@ class InlineImageUploadView(generics.CreateAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         image = serializer.save()
-        return Response({'location': request.build_absolute_uri(image.image.url)}, status=201)
+        return Response({'location': request.build_absolute_uri(optimized_url(image.image.name))}, status=201)

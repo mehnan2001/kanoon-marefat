@@ -14,6 +14,7 @@ from django.core.files.base import ContentFile
 from rest_framework import serializers
 from PIL import Image
 from io import BytesIO
+from core.image_optimization import optimized_url
 
 
 MENU = [
@@ -141,8 +142,8 @@ def template_settings(instance=None, include_runtime_urls=False):
                 section.setdefault('buttons', deepcopy(HERO_BUTTONS))
                 section.setdefault('slider', deepcopy(HERO_SLIDER_DEFAULTS))
                 section.setdefault('slides', [hero_slide_from_legacy(section)])
-    result['header_logo'] = instance.header_logo.url if instance and instance.header_logo else static('frontend/brand.svg')
-    result['footer_logo'] = instance.footer_logo.url if instance and instance.footer_logo else static('frontend/brand.svg')
+    result['header_logo'] = optimized_url(instance.header_logo.name) if instance and instance.header_logo else static('frontend/brand.svg')
+    result['footer_logo'] = optimized_url(instance.footer_logo.name) if instance and instance.footer_logo else static('frontend/brand.svg')
     hero = next((section for section in result['homepage'] if section['id'] == 'hero'), {})
     if include_runtime_urls:
         for slide in hero.get('slides', []):
