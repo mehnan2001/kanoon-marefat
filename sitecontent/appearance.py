@@ -10,7 +10,10 @@ from django.templatetags.static import static
 from django.core.files.storage import default_storage
 from django.core.cache import cache
 from django.conf import settings
+from django.core.files.base import ContentFile
 from rest_framework import serializers
+from PIL import Image
+from io import BytesIO
 
 
 MENU = [
@@ -43,6 +46,31 @@ HERO_SLIDER_DEFAULTS = {
 }
 TEMPLATE_SETTINGS_CACHE_KEY = 'sitecontent:template-settings:v1'
 TEMPLATE_SETTINGS_RUNTIME_CACHE_KEY = 'sitecontent:template-settings-runtime:v1'
+
+HERO_VARIANT_LIMITS = {'desktop': (1920, 1080), 'mobile': (780, 1100)}
+
+def hero_optimized_path(path, variant):
+    """Return the non-destructive WebP derivative path for an original hero file."""
+    if not path:
+        return ''
+    name = path.rsplit('/', 1)[-1].rsplit('.', 1)[0]
+    return f'appearance/hero/optimized/{name}-{variant}.webp'
+
+def save_hero_variant(image, original_path, variant):
+    """Create a bounded WebP copy; the uploaded original remains untouched."""
+    image.seek(0)
+    with Image.open(image) as source:
+        source = source.convert('RGB')
+        source.thumbnail(HERO_VARIANT_LIMITS[variant], Image.Resampling.LANCZOS)
+        output = BytesIO()
+        source.save(output, 'WEBP', quality=84, method=6)
+    path = hero_optimized_path(original_path, variant)
+    default_storage.save(path, ContentFile(output.getvalue()))
+    return path
+
+def hero_runtime_url(path, variant):
+    optimized = hero_optimized_path(path, variant)
+    return default_storage.url(optimized) if optimized and default_storage.exists(optimized) else (default_storage.url(path) if path else '')
 
 def clear_template_settings_cache():
     cache.delete_many([TEMPLATE_SETTINGS_CACHE_KEY, TEMPLATE_SETTINGS_RUNTIME_CACHE_KEY])
@@ -118,10 +146,13 @@ def template_settings(instance=None, include_runtime_urls=False):
     hero = next((section for section in result['homepage'] if section['id'] == 'hero'), {})
     if include_runtime_urls:
         for slide in hero.get('slides', []):
-            slide['image_url'] = default_storage.url(slide['image']) if slide.get('image') else ''
-            slide['mobile_image_url'] = default_storage.url(slide['mobile_image']) if slide.get('mobile_image') else ''
+            slide['image_url'] = hero_runtime_url(slide.get('image'), 'desktop')
+            slide['mobile_image_url'] = hero_runtime_url(slide.get('mobile_image'), 'mobile')
     result['default_hero_image'] = static('frontend/mosque-hero.webp')
-    result['hero_image'] = default_storage.url(hero['image']) if hero.get('image') else result['default_hero_image']
+    result['hero_image'] = hero_runtime_url(hero.get('image'), 'desktop') if hero.get('image') else result['default_hero_image']
+    first_slide = next((slide for slide in hero.get('slides', []) if slide.get('enabled')), None)
+    result['hero_preload_image'] = (hero_runtime_url(first_slide.get('image'), 'desktop') if first_slide and first_slide.get('image') else result['hero_image'])
+    result['hero_preload_mobile_image'] = (hero_runtime_url(first_slide.get('mobile_image'), 'mobile') if first_slide and first_slide.get('mobile_image') else '')
     if cache_enabled:
         cache.set(cache_key, result, 300)
     return result

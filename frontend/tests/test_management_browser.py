@@ -230,6 +230,8 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
 
     def setUp(self):
         super().setUp()
+        from playwright.sync_api import expect
+        expect.set_options(timeout=10000)
         cache.clear()
         self.media=tempfile.mkdtemp(prefix='marefat-management-public-')
         self.private=tempfile.mkdtemp(prefix='marefat-management-private-')
@@ -844,7 +846,9 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
             self.assertFalse(form.locator('#answer-dob').evaluate('node=>node.required'))
             form.get_by_role('button',name='مرحله بعد',exact=True).click()
             form.get_by_role('button',name='مرحله بعد',exact=True).click()
-            form.get_by_role('button',name='ثبت‌نام نهایی',exact=False).click()
+            with page.expect_response(lambda response:'/api/v1/registrations/' in response.url and response.request.method=='POST') as registration_response:
+                form.get_by_role('button',name='ثبت‌نام نهایی',exact=False).click()
+            self.assertEqual(registration_response.value.status, 201, registration_response.value.text())
             expect(page.locator('#tracking-result')).to_be_visible()
         finally: guest.close()
 
@@ -1003,7 +1007,9 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
             form.get_by_role('button',name='مرحله بعد',exact=True).click()
             expect(form.locator('[data-review-content]')).to_contain_text('خانم‌ها')
             page.screenshot(path='test-artifacts/segmented-guest-review-mobile.png',full_page=True,animations='disabled')
-            form.get_by_role('button',name='ثبت‌نام نهایی',exact=False).click()
+            with page.expect_response(lambda response:'/api/v1/registrations/' in response.url and response.request.method=='POST') as registration_response:
+                form.get_by_role('button',name='ثبت‌نام نهایی',exact=False).click()
+            self.assertEqual(registration_response.value.status, 201, registration_response.value.text())
             expect(page.locator('#tracking-result')).to_be_visible()
             second=self.browser.new_context()
             try:

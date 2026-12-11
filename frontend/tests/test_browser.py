@@ -37,6 +37,8 @@ class BrowserFlowTests(StaticLiveServerTestCase):
 
     def setUp(self):
         super().setUp()
+        from playwright.sync_api import expect
+        expect.set_options(timeout=10000)
         cache.clear()
         self.public_media=tempfile.mkdtemp(prefix='marefat-web-public-')
         self.private_media=tempfile.mkdtemp(prefix='marefat-web-private-')
@@ -202,7 +204,9 @@ class BrowserFlowTests(StaticLiveServerTestCase):
         form.locator('#answer-age').fill('16')
         if form.locator('#answer-consent').count():
             form.locator('#answer-consent').select_option('true')
-        self.page.get_by_role('button',name='تکمیل ثبت‌نام',exact=False).click()
+        with self.page.expect_response(lambda response:'/api/v1/registrations/' in response.url and response.request.method=='POST') as registration_response:
+            self.page.get_by_role('button',name='تکمیل ثبت‌نام',exact=False).click()
+        self.assertEqual(registration_response.value.status, 201, registration_response.value.text())
         expect(self.page.locator('#tracking-result')).to_contain_text('ثبت‌نام شما با موفقیت تأیید شد')
         self.assertFalse(self.js_errors,self.js_errors)
 

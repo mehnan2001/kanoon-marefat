@@ -16,7 +16,7 @@ from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from core.mixins import PrivateResponseMixin
-from .appearance import SECTION_SERIALIZERS, clear_template_settings_cache, template_settings
+from .appearance import SECTION_SERIALIZERS, clear_template_settings_cache, template_settings, save_hero_variant, hero_optimized_path
 from .models import TemplateSettings
 from core.validators import validate_upload
 
@@ -145,8 +145,14 @@ class AppearanceLogoView(AppearanceView):
 class HomepageHeroImageView(AppearanceView):
     def update_image(self, image=None):
         path = None
+        variant_path = None
         if image is not None:
             path = default_storage.save(f'appearance/hero/{uuid4().hex}{Path(image.name).suffix.lower()}', image)
+            try:
+                variant_path = save_hero_variant(image, path, 'desktop')
+            except Exception:
+                default_storage.delete(path)
+                raise
         try:
             with transaction.atomic():
                 obj, _ = TemplateSettings.objects.get_or_create(pk=1)
@@ -165,6 +171,8 @@ class HomepageHeroImageView(AppearanceView):
         except Exception:
             if path:
                 default_storage.delete(path)
+            if variant_path:
+                default_storage.delete(variant_path)
             raise
         return Response(template_settings(obj))
 
@@ -191,8 +199,14 @@ class HeroSlideImageSerializer(serializers.Serializer):
 class HomepageHeroSlideImageView(AppearanceView):
     def update_image(self, slide_id, variant, image=None):
         path = None
+        variant_path = None
         if image is not None:
             path = default_storage.save(f'appearance/hero/slides/{uuid4().hex}{Path(image.name).suffix.lower()}', image)
+            try:
+                variant_path = save_hero_variant(image, path, variant)
+            except Exception:
+                default_storage.delete(path)
+                raise
         try:
             with transaction.atomic():
                 obj, _ = TemplateSettings.objects.get_or_create(pk=1)
@@ -210,6 +224,8 @@ class HomepageHeroSlideImageView(AppearanceView):
         except Exception:
             if path:
                 default_storage.delete(path)
+            if variant_path:
+                default_storage.delete(variant_path)
             raise
         return Response(template_settings(obj))
 

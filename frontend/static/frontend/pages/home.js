@@ -42,6 +42,10 @@ function bindHero(root) {
   let current = 0, timer = null, touchStart = 0, swiping = false;
   const show = index => {
     current = (index + slides.length) % slides.length;
+    const image = slides[current].querySelector('img[data-src]');
+    if (image) { image.src = image.dataset.src; image.removeAttribute('data-src'); }
+    const source = slides[current].querySelector('source[data-srcset]');
+    if (source) { source.srcset = source.dataset.srcset; source.removeAttribute('data-srcset'); }
     slides.forEach((slide, position) => {
       const active = position === current;
       slide.classList.toggle('is-active', active);

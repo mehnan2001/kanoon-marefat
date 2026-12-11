@@ -9,7 +9,8 @@
   <meta name="description" content="کانون فرهنگی مذهبی معرفت، وابسته به مسجدالمهدی؛ اخبار، اطلاعیه‌ها و برنامه‌های کانون را دنبال کنید.">
   <title>مسجدالمهدی قائمیه</title>
   <link rel="icon" type="image/svg+xml" href="{% static 'frontend/brand.svg' %}">
-  <link rel="preload" as="image" href="{{ appearance.hero_image }}">
+  {% if appearance.hero_preload_mobile_image %}<link rel="preload" as="image" href="{{ appearance.hero_preload_mobile_image }}" media="(max-width: 780px)">{% endif %}
+  <link rel="preload" as="image" href="{{ appearance.hero_preload_image }}"{% if appearance.hero_preload_mobile_image %} media="(min-width: 781px)"{% endif %}>
   <link rel="preload" href="{% static 'frontend/fonts/Vazirmatn.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'frontend/styles.css' %}">
   <link rel="stylesheet" href="{% static 'frontend/reference-theme.css' %}">

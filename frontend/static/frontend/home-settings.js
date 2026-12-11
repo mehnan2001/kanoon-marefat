@@ -65,6 +65,12 @@ function renderHero(node, setting, fallbackImage) {
     const style = button => button.style === 'gold' ? 'button-gold' : button.style === 'text' ? 'hero-text-button' : 'hero-outline';
     return `<article class="hero-slide${index===0?' is-active':''}${hasContent?'':' hero-slide--empty'}" data-slide-index="${index}" tabindex="${index===0?'0':'-1'}" aria-hidden="${index===0?'false':'true'}" style="--hero-text-color:${esc(slide.text_color || '#ffffff')};--hero-overlay:${Math.max(0,Math.min(1,Number(slide.overlay ?? .55)))};--hero-desktop-focus:${esc(slide.desktop_focus || 'center')};--hero-mobile-focus:${esc(slide.mobile_focus || 'center')}"><picture class="hero-slide-media">${slide.mobile_image_url?`<source media="(max-width: 780px)" srcset="${esc(slide.mobile_image_url)}">`:''}<img src="${esc(slide.image_url || fallbackImage)}" alt="" loading="${index===0?'eager':'lazy'}" decoding="async"${index===0?' fetchpriority="high"':''}></picture><div class="container hero-slide-inner"><div class="mosque-hero-copy"${slide.alignment?` data-align="${esc(slide.alignment)}"`:''}>${slide.title?`<h1>${esc(slide.title)}</h1>`:''}${slide.subtitle?`<span class="mosque-hero-eyebrow">${esc(slide.subtitle)}</span>`:''}${slide.description?`<p>${esc(slide.description)}</p>`:''}${buttons.length?`<div class="mosque-hero-actions">${buttons.map(button=>`<a class="button ${style(button)}" href="${esc(button.url)}"${button.target==='_blank'?' target="_blank" rel="noopener noreferrer"':''}>${esc(button.title)}</a>`).join('')}</div>`:''}</div></div></article>`;
   }).join('');
+  track.querySelectorAll('.hero-slide:not(:first-child) img').forEach(image => {
+    image.dataset.src = image.src;
+    image.removeAttribute('src');
+    const source = image.closest('picture')?.querySelector('source');
+    if (source?.srcset) { source.dataset.srcset = source.srcset; source.removeAttribute('srcset'); }
+  });
   track.querySelectorAll('.hero-slide').forEach((slide, slideIndex) => {
     const link = active[slideIndex].image_link;
     if (!link) return;
