@@ -8,6 +8,7 @@ from urllib.request import Request, urlopen
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
@@ -67,6 +68,53 @@ def send_message(chat_id, text):
     return api_call('sendMessage', {'chat_id': chat_id, 'text': text})
 
 
+def bale_confirmation_text(payment):
+    registration = payment.registration
+    prefix = '[آزمایشی] ' if PaymentConfiguration.objects.filter(pk=1, bale_test_mode=True).exists() else ''
+    return (f'{prefix}کانون فرهنگی مذهبی معرفت\n'
+            f'پرداخت شما با موفقیت تأیید شد.\n'
+            f'ثبت‌نام‌کننده: {registration.full_name or "ثبت‌نام‌کننده"}\n'
+            f'برنامه: {registration.program.title}\n'
+            f'مبلغ پرداخت‌شده: {payment.amount} تومان\n'
+            f'کد پیگیری: {registration.tracking_code}\n'
+            f'ثبت‌نام شما نهایی شد.')
+
+
+def send_bale_confirmation(payment_id, retry=False):
+    """Deliver the Bale confirmation after commit, with a durable CAS claim."""
+    allowed = ['failed'] if retry else ['pending']
+    claimed = Payment.objects.filter(pk=payment_id, method=Payment.Method.BALE,
+        status=Payment.Status.APPROVED, bale_notification_status__in=allowed,
+        bale_notification_attempts__lt=3).update(
+            bale_notification_status='sending', bale_notification_attempts=F('bale_notification_attempts') + 1,
+            bale_notification_error='')
+    if not claimed:
+        return False
+    payment = Payment.objects.select_related('registration__program').get(pk=payment_id)
+    chat_id = payment.provider_data.get('chat_id')
+    if not chat_id:
+        Payment.objects.filter(pk=payment_id, bale_notification_status='sending').update(
+            bale_notification_status='failed', bale_notification_error='missing_chat_id')
+        return False
+    try:
+        from registrations.notifications import public_tracking_url
+        markup = None
+        url = public_tracking_url()
+        if url:
+            markup = {'inline_keyboard': [[{'text': 'مشاهده وضعیت ثبت‌نام', 'url': url}]]}
+        payload = {'chat_id': chat_id, 'text': bale_confirmation_text(payment)}
+        if markup:
+            payload['reply_markup'] = markup
+        api_call('sendMessage', payload)
+    except Exception:
+        Payment.objects.filter(pk=payment_id, bale_notification_status='sending').update(
+            bale_notification_status='failed', bale_notification_error='provider_unavailable')
+        return False
+    Payment.objects.filter(pk=payment_id, bale_notification_status='sending').update(
+        bale_notification_status='sent', bale_notified_at=timezone.now(), bale_notification_error='')
+    return True
+
+
 def start_payload(update):
     message = update.get('message') or {}
     text = (message.get('text') or '').strip()
@@ -123,7 +171,8 @@ def finalize_verified_payment(payment, inquiry, successful, message):
     payment.reviewed_at = payment.paid_at
     payment.error_code = ''
     payment.provider_data = {'successful_payment': successful, 'inquire_transaction': inquiry,
-                             'user_id': (message.get('from') or {}).get('id')}
+                             'user_id': (message.get('from') or {}).get('id'),
+                             'chat_id': (message.get('chat') or {}).get('id') or payment.provider_data.get('chat_id')}
     payment.save(update_fields=['status', 'external_transaction_id', 'reference', 'paid_at',
                                 'reviewed_at', 'error_code', 'provider_data', 'updated_at'])
     registration = payment.registration
@@ -134,6 +183,15 @@ def finalize_verified_payment(payment, inquiry, successful, message):
         from registrations.review import event
         event(registration, 'bale_approved', public_message=registration.public_message)
         registration.save(update_fields=['status', 'review_state', 'public_message', 'updated_at'])
+        from registrations.notifications import approval_key, queue_notification
+        config = PaymentConfiguration.objects.filter(pk=1).first()
+        if config and config.bale_test_mode:
+            payment.sms_notification_status = 'skipped_test_mode'
+        else:
+            queue_notification(registration, approval_key(registration), 'approved')
+            payment.sms_notification_status = 'queued'
+        payment.save(update_fields=['provider_data', 'sms_notification_status', 'updated_at'])
+        transaction.on_commit(lambda: send_bale_confirmation(payment.pk), robust=True)
 
 
 def handle_update(update):

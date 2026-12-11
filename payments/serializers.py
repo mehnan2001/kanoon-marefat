@@ -42,7 +42,8 @@ class PaymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Payment
         fields = ['id', 'registration', 'full_name', 'program_title', 'method', 'amount', 'receipt_url', 'reference', 'paid_at',
-                  'status', 'review_note', 'reviewed_at', 'created_at', 'bale_invoice_id', 'external_transaction_id', 'expires_at', 'error_code']
+                  'status', 'review_note', 'reviewed_at', 'created_at', 'bale_invoice_id', 'external_transaction_id', 'expires_at', 'error_code',
+                  'bale_notification_status', 'bale_notification_attempts', 'bale_notification_error', 'bale_notified_at', 'sms_notification_status']
         read_only_fields = fields
 
     def get_receipt_url(self, obj) -> str | None:

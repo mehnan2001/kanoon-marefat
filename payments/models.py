@@ -66,6 +66,11 @@ class Payment(TimestampedModel):
     expires_at = models.DateTimeField(null=True, blank=True)
     error_code = models.CharField(max_length=80, blank=True)
     provider_data = models.JSONField(default=dict, blank=True)
+    bale_notification_status = models.CharField(max_length=24, default='pending', blank=True)
+    bale_notification_attempts = models.PositiveSmallIntegerField(default=0)
+    bale_notification_error = models.CharField(max_length=80, blank=True)
+    bale_notified_at = models.DateTimeField(null=True, blank=True)
+    sms_notification_status = models.CharField(max_length=24, default='pending', blank=True)
 
     class Meta:
         ordering = ['-created_at', '-id']

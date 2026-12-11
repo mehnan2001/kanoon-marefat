@@ -97,6 +97,67 @@ class BalePaymentTests(MediaAPITestCase):
         self.assertEqual(Payment.objects.filter(method=Payment.Method.BALE, status=Payment.Status.PENDING).count(), 0)
         self.assertEqual(Payment.objects.filter(method=Payment.Method.CARD, status=Payment.Status.PENDING).count(), 1)
 
+    @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='real-token-not-used', BALE_WEBHOOK_SECRET='secret', PUBLIC_BASE_URL='https://site.example')
+    @patch('registrations.notifications.queue_notification')
+    @patch('payments.bale.api_call')
+    def test_verified_payment_sends_bale_message_and_queues_sms_after_commit(self, api_call, queue_notification):
+        from payments.bale import create_request, handle_update
+        config = PaymentConfiguration.objects.get(pk=1); config.bale_test_mode = False; config.save(update_fields=['bale_test_mode'])
+        payment, _ = create_request(self.registration.pk)
+        api_call.side_effect = [{'id': 'tx-notify', 'status': 'paid', 'amount': 3500000}, {'ok': True}]
+        successful = {'currency': 'IRR', 'total_amount': 3500000, 'invoice_payload': payment.bale_payload,
+                      'telegram_payment_charge_id': 'tx-notify', 'provider_payment_charge_id': 'ref-notify'}
+        with self.captureOnCommitCallbacks(execute=True):
+            handle_update({'message': {'chat': {'id': 42}, 'successful_payment': successful, 'from': {'id': 42}}})
+        payment.refresh_from_db()
+        self.assertEqual(payment.bale_notification_status, 'sent')
+        queue_notification.assert_called_once()
+        message_call = api_call.call_args_list[-1]
+        self.assertEqual(message_call.args[0], 'sendMessage')
+        self.assertIn(self.registration.tracking_code, message_call.args[1]['text'])
+        self.assertIn('reply_markup', message_call.args[1])
+
+    @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='real-token-not-used', BALE_WEBHOOK_SECRET='secret')
+    @patch('payments.bale.api_call', side_effect=[RuntimeError('provider down'), {'ok': True}])
+    def test_bale_notification_failure_is_retryable_and_not_duplicated(self, api_call):
+        from payments.bale import send_bale_confirmation
+        payment = Payment.objects.create(registration=self.registration, amount=self.registration.amount,
+            method=Payment.Method.BALE, status=Payment.Status.APPROVED,
+            provider_data={'chat_id': 42}, bale_notification_status='pending')
+        self.assertFalse(send_bale_confirmation(payment.pk))
+        payment.refresh_from_db(); self.assertEqual(payment.bale_notification_status, 'failed')
+        self.assertTrue(send_bale_confirmation(payment.pk, retry=True))
+        self.assertEqual(api_call.call_count, 2)
+
+    @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='real-token-not-used', BALE_WEBHOOK_SECRET='secret')
+    @patch('payments.bale.api_call', return_value={'ok': True})
+    def test_test_mode_marks_sms_skipped_and_bale_message_is_explicitly_test(self, api_call):
+        from payments.bale import send_bale_confirmation
+        payment = Payment.objects.create(registration=self.registration, amount=self.registration.amount,
+            method=Payment.Method.BALE, status=Payment.Status.APPROVED,
+            provider_data={'chat_id': 42}, bale_notification_status='pending', sms_notification_status='skipped_test_mode')
+        self.assertTrue(send_bale_confirmation(payment.pk))
+        self.assertIn('[آزمایشی]', api_call.call_args.args[1]['text'])
+
+    @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='real-token-not-used', BALE_WEBHOOK_SECRET='secret')
+    @patch('registrations.notifications.queue_notification')
+    @patch('payments.bale.api_call')
+    def test_manager_inquiry_uses_same_post_commit_notifications(self, api_call, queue_notification):
+        from payments.bale import inquire_payment
+        config = PaymentConfiguration.objects.get(pk=1); config.bale_test_mode = False; config.save(update_fields=['bale_test_mode'])
+        successful = {'currency': 'IRR', 'total_amount': 3500000, 'invoice_payload': 'payload',
+                      'telegram_payment_charge_id': 'tx-manager', 'provider_payment_charge_id': 'ref-manager'}
+        payment = Payment.objects.create(registration=self.registration, amount=350000, method=Payment.Method.BALE,
+            status=Payment.Status.PENDING, external_transaction_id='tx-manager',
+            provider_data={'successful_payment': successful, 'chat_id': 42}, bale_payload='payload')
+        api_call.side_effect = [{'id': 'tx-manager', 'status': 'paid', 'amount': 3500000}, {'ok': True}]
+        with self.captureOnCommitCallbacks(execute=True):
+            inquire_payment(payment.pk)
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, Payment.Status.APPROVED)
+        self.assertEqual(payment.bale_notification_status, 'sent')
+        queue_notification.assert_called_once()
+
     @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='real-token-not-used', BALE_TEST_WALLET_TOKEN='test-token', BALE_WEBHOOK_SECRET='secret')
     @patch('payments.bale.api_call')
     def test_test_mode_selects_official_test_token(self, api_call):
