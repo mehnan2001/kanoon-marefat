@@ -72,7 +72,7 @@ def send_message(chat_id, text):
 def bale_confirmation_text(payment):
     registration = payment.registration
     prefix = '[آزمایشی] ' if PaymentConfiguration.objects.filter(pk=1, bale_test_mode=True).exists() else ''
-    return (f'{prefix}کانون فرهنگی مذهبی معرفت\n'
+    return (f'{prefix}مسجدالمهدی (عج)\n'
             f'پرداخت شما با موفقیت تأیید شد.\n'
             f'ثبت‌نام‌کننده: {registration.full_name or "ثبت‌نام‌کننده"}\n'
             f'برنامه: {registration.program.title}\n'
@@ -110,8 +110,8 @@ def bale_message(kind, **values):
         'invalid': f'⚠️ <b>درخواست پرداخت معتبر نیست</b>\\n\\nاین درخواست منقضی یا نامعتبر است. لطفاً از سایت درخواست جدیدی ایجاد کنید.\\n\\n🕌 {ORG_NAME}',
         'already_paid': f'✅ <b>ثبت‌نام قبلاً نهایی شده است</b>\\n\\nاین ثبت‌نام پرداخت شده و نیازی به پرداخت دوباره ندارد.\\n\\n🕌 {ORG_NAME}',
         'not_payable': f'ℹ️ <b>امکان پرداخت وجود ندارد</b>\\n\\nوضعیت این ثبت‌نام اجازه پرداخت جدید نمی‌دهد.\\n\\n🕌 {ORG_NAME}',
-        'invoice_sent': f'🧾 <b>صورتحساب پرداخت ارسال شد</b>\\n\\nلطفاً صورتحساب را بررسی و پرداخت را تکمیل کنید. نتیجه پس از استعلام معتبر اعلام می‌شود.\\n\\n🕌 {ORG_NAME}',
-        'waiting': f'⏳ <b>پرداخت دریافت شد؛ در حال بررسی</b>\\n\\nپرداخت شما دریافت شده و نتیجه تراکنش در حال استعلام است. لطفاً کمی بعد وضعیت ثبت‌نام را بررسی کنید.\\n\\n🕌 {ORG_NAME}',
+        'invoice_sent': f'🧾 <b>صورتحساب ثبت‌نام</b>\\n\\nلطفاً برای تکمیل ثبت‌نام، هزینه برنامه را پرداخت کنید. پس از تأیید پرداخت، ثبت‌نام شما به‌صورت خودکار نهایی می‌شود.\\n\\n🕌 {ORG_NAME}',
+        'waiting': f'⏳ <b>پرداخت شما در حال بررسی است</b>\\n\\nاطلاعات پرداخت دریافت شده است. لطفاً تا مشخص شدن نتیجه، دوباره پرداخت نکنید.\\n\\n🕌 {ORG_NAME}',
         'financial_review': f'🔎 <b>پرداخت نیازمند بررسی مالی است</b>\\n\\nاطلاعات تراکنش حفظ شده و مسئول مالی آن را بررسی می‌کند.\\n\\n🕌 {ORG_NAME}',
         'success': (f'✅ <b>پرداخت موفق | ثبت‌نام قطعی شد</b>\\n\\n'
                     f'{escape_html(values.get("full_name") or "ثبت‌نام‌کننده")} عزیز، ثبت‌نام شما با موفقیت نهایی شد. 🌹\\n\\n'
@@ -157,11 +157,32 @@ def bale_message(kind, **values):
                   lambda match: chr(int(match.group(1)[1:], 16)), text)
 
 
+def bale_message(kind, **values):
+    test = TEST_PREFIX if is_test_mode() and kind in {'invoice_sent', 'waiting', 'financial_review', 'success'} else ''
+    full_name = values.get('full_name') or 'ثبت‌نام‌کننده'
+    program = values.get('program') or ''
+    amount = values.get('amount') or 0
+    code = values.get('code') or ''
+    messages = {
+        'welcome': f'👋 <b>به {ORG_NAME} خوش آمدید</b>\\n\\nاز طریق این بازو می‌توانید هزینه ثبت‌نام خود در برنامه‌های مسجدالمهدی را پرداخت کنید.\\n\\nبرای شروع، به سایت مراجعه کرده و گزینه «پرداخت در بله» را انتخاب کنید.\\n\\n🕌 {ORG_NAME}',
+        'invalid': f'⚠️ <b>لینک پرداخت معتبر نیست</b>\\n\\nلطفاً به صفحه پیگیری ثبت‌نام در سایت مراجعه کرده و دوباره گزینه «پرداخت در بله» را انتخاب کنید.\\n\\n🕌 {ORG_NAME}',
+        'already_paid': f'✅ <b>ثبت‌نام شما نهایی شده است</b>\\n\\nهزینه این ثبت‌نام قبلاً پرداخت و تأیید شده است. نیازی به پرداخت دوباره نیست.\\n\\n🕌 {ORG_NAME}',
+        'not_payable': f'ℹ️ <b>پرداخت در حال حاضر امکان‌پذیر نیست</b>\\n\\nلطفاً برای مشاهده وضعیت ثبت‌نام و اقدام بعدی به سایت مراجعه کنید.\\n\\n🕌 {ORG_NAME}',
+        'invoice_sent': f'🧾 <b>صورتحساب ثبت‌نام</b>\\n\\nلطفاً برای تکمیل ثبت‌نام، هزینه برنامه را پرداخت کنید.\\n\\n📌 برنامه: {escape_html(program)}\\n💳 مبلغ قابل پرداخت: {format_toman(amount)} تومان\\n\\nپس از تأیید پرداخت، ثبت‌نام شما به‌صورت خودکار نهایی می‌شود.\\nنیازی به ارسال رسید نیست.\\n\\n🕌 {ORG_NAME}',
+        'waiting': f'⏳ <b>پرداخت شما در حال بررسی است</b>\\n\\nاطلاعات پرداخت دریافت شده است. لطفاً تا مشخص شدن نتیجه، دوباره پرداخت نکنید.\\n\\n🕌 {ORG_NAME}',
+        'financial_review': f'🔎 <b>پرداخت شما نیازمند بررسی است</b>\\n\\nاطلاعات پرداخت شما ثبت شده است، اما تأیید نهایی به بررسی بیشتری نیاز دارد. پس از بررسی، نتیجه اعلام خواهد شد.\\n\\n🕌 {ORG_NAME}',
+        'success': (f'✅ <b>پرداخت موفق | ثبت‌نام نهایی شد</b>\\n\\n{escape_html(full_name)} عزیز، ثبت‌نام شما با موفقیت نهایی شد. 🌹\\n\\n'
+                    f'━━━━━━━━━━━━━━\\n\\n📌 <b>برنامه:</b> {escape_html(program)}\\n\\n💰 <b>مبلغ پرداختی:</b> {format_toman(amount)} تومان\\n\\n'
+                    f'🔖 <b>کد پیگیری:</b> {fa_digits(code)}\\n\\n━━━━━━━━━━━━━━\\n\\nدیگر نیازی به ارسال رسید یا انجام اقدام دیگری نیست.\\n\\nمشتاق دیدار شما هستیم. 💚\\n\\n🕌 {ORG_NAME}')
+    }
+    return (test + messages[kind]).replace('\\\\n', '\n')
+
+
 def bale_sms_text(payment):
     registration = payment.registration
     prefix = TEST_PREFIX if is_test_mode() else ''
-    return (f'{prefix}{registration.full_name or "ثبت‌نام‌کننده"} عزیز، پرداخت شما بابت '
-            f'{registration.program.title} با موفقیت تأیید شد و ثبت‌نام شما نهایی گردید.\\n'
+    return (f'{prefix}{registration.full_name or "ثبت‌نام‌کننده"} عزیز، پرداخت شما برای '
+            f'«{registration.program.title}» تأیید شد و ثبت‌نام شما نهایی گردید.\\n'
             f'کد پیگیری: {registration.tracking_code}\\n{ORG_NAME}').replace('\\n', '\n')
 
 
@@ -233,7 +254,7 @@ def send_invoice_for_start(update):
         send_message(chat_id, bale_message('not_payable'))
         return
     if payment.bale_invoice_id:
-        send_message(chat_id, bale_message('invoice_sent'))
+        send_message(chat_id, bale_message('invoice_sent', program=payment.registration.program.title, amount=payment.amount))
         return
     title = payment.registration.program.title[:32]
     result = api_call('sendInvoice', {'chat_id': chat_id, 'title': title,
@@ -244,39 +265,7 @@ def send_invoice_for_start(update):
     if invoice_id is not None:
         payment.bale_invoice_id = str(invoice_id)
         payment.save(update_fields=['bale_invoice_id', 'updated_at'])
-    send_message(chat_id, bale_message('invoice_sent'))
-    return
-    message, payload = start_payload(update)
-    chat_id = (message.get('chat') or {}).get('id')
-    if not payload:
-        send_message(chat_id, 'برای شروع پرداخت، از لینک پرداخت سایت استفاده کنید.')
-        return
-    payment = Payment.objects.select_related('registration__program').filter(
-        bale_payload=payload, method=Payment.Method.BALE).first()
-    config = configured()
-    if not payment or not config or payment.status != Payment.Status.PENDING or not payment.expires_at or payment.expires_at <= timezone.now():
-        send_message(chat_id, 'این درخواست پرداخت نامعتبر یا منقضی شده است. لطفاً از سایت درخواست جدیدی ایجاد کنید.')
-        return
-    try:
-        ensure_payable(payment.registration, ignore_payment_id=payment.pk)
-    except ValidationError:
-        send_message(chat_id, 'این ثبت‌نام دیگر در وضعیت قابل پرداخت نیست.')
-        return
-    if payment.bale_invoice_id:
-        send_message(chat_id, 'صورتحساب این درخواست قبلاً ارسال شده است؛ همان صورتحساب را پرداخت کنید.')
-        return
-    title = payment.registration.program.title[:32]
-    result = api_call('sendInvoice', {'chat_id': chat_id, 'title': title,
-        'description': f'پرداخت ثبت‌نام {title}'[:255], 'payload': payment.bale_payload,
-        'provider_token': wallet_token(config), 'currency': 'IRR',
-        'prices': [{'label': title, 'amount': rial_amount(payment.amount)}]})
-    invoice_id = (result or {}).get('message_id') if isinstance(result, dict) else None
-    if invoice_id is not None:
-        payment.bale_invoice_id = str(invoice_id)
-        payment.save(update_fields=['bale_invoice_id', 'updated_at'])
-    send_message(chat_id, 'صورتحساب ارسال شد. پس از پرداخت، نتیجه به‌صورت خودکار بررسی می‌شود.')
-
-
+    send_message(chat_id, bale_message('invoice_sent', program=payment.registration.program.title, amount=payment.amount))
 def finalize_verified_payment(payment, inquiry, successful, message):
     tx_id = successful.get('telegram_payment_charge_id')
     if not tx_id or inquiry.get('id') != tx_id or inquiry.get('status') != 'paid':

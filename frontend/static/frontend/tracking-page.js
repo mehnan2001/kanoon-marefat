@@ -12,23 +12,23 @@ export function otpTrackPage() {
     title:'پیگیری ثبت‌نام',
     html:`<div class="container tracking-page"><div class="track-layout tracking-workspace"><section class="panel tracking-main" aria-label="پیگیری ثبت‌نام">
         <section id="public-status-step">
-          <div class="tracking-form-intro"><div class="tracking-entry-icon">${icon('search')}</div><h1>پیگیری ثبت‌نام</h1><p>کد پیگیری خود را وارد کنید تا وضعیت درخواست و اقدام بعدی را ببینید.</p></div>
+          <div class="tracking-form-intro"><div class="tracking-entry-icon">${icon('search')}</div><h1>پیگیری ثبت‌نام</h1><p>کد پیگیری خود را وارد کنید تا وضعیت ثبت‌نام و اقدام بعدی را مشاهده کنید.</p></div>
           <form id="public-status-form">
             <div class="form-field"><label for="tracking-code">کد پیگیری ۱۰ رقمی</label><input id="tracking-code" name="tracking_code" dir="ltr" inputmode="numeric" maxlength="10" required autocomplete="off" aria-describedby="tracking-code-help" value="${e(pending.tracking_code || '')}" placeholder="مثلاً ۰۱۲۳۴۵۶۷۸۹"></div>
             <div class="form-error" data-error role="alert" hidden></div><button type="submit" class="button button-wide">مشاهده وضعیت ثبت‌نام</button>
-            <p id="tracking-code-help" class="tracking-account-note">برای مشاهده وضعیت، نیازی به حساب کاربری ندارید.</p>
+            <p id="tracking-code-help" class="tracking-account-note">برای مشاهده وضعیت عمومی ثبت‌نام، نیازی به ورود به حساب کاربری ندارید.</p>
           </form>
           <div id="tracking-result" role="region" aria-label="وضعیت عمومی ثبت‌نام" aria-live="polite" hidden></div>
         </section>
         <section id="ownership-step" hidden>
           <span id="ownership-code" hidden></span>
-          <div id="otp-request-step" class="ownership-view"><div class="tracking-entry-icon">${icon('shield')}</div><h1 id="ownership-title">تأیید شماره موبایل</h1><p>برای حفظ امنیت اطلاعات، کد تأیید را به شماره موبایلی می‌فرستیم که هنگام ثبت‌نام وارد کرده‌اید.</p><form id="otp-request-form">
+          <div id="otp-request-step" class="ownership-view"><div class="tracking-entry-icon">${icon('shield')}</div><h1 id="ownership-title">تأیید شماره موبایل</h1><p>برای حفظ امنیت اطلاعات شما، یک کد تأیید به شماره موبایل ثبت‌شده ارسال می‌کنیم.</p><form id="otp-request-form">
             <div class="form-field"><label for="tracking-mobile">شماره موبایل ثبت‌شده</label><input id="tracking-mobile" name="mobile" type="tel" dir="ltr" inputmode="tel" autocomplete="tel" required placeholder="09xxxxxxxxx"></div>
             <div class="form-error" data-error role="alert" hidden></div><button type="submit" class="button button-wide">دریافت کد تأیید</button>
           </form></div>
           <div id="otp-verify-step" class="ownership-view" hidden><div class="tracking-entry-icon">${icon('shield')}</div><h1>کد تأیید را وارد کنید</h1><p id="otp-message" role="status"></p><p class="otp-destination" id="otp-destination" dir="ltr"></p><form id="otp-verify-form">
             <div class="form-field"><label for="otp-code">کد تأیید شش‌رقمی</label><input id="otp-code" name="otp" type="text" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required placeholder="— — — — — —"></div>
-            <div class="form-error" data-error role="alert" hidden></div><button type="submit" class="button button-wide">تأیید و ادامه اقدام</button>
+            <div class="form-error" data-error role="alert" hidden></div><button type="submit" class="button button-wide">تأیید و ادامه</button>
           </form><div class="otp-tools"><button type="button" id="otp-resend" class="text-link" disabled>ارسال مجدد کد</button><button type="button" id="otp-edit-mobile" class="text-link">اصلاح شماره موبایل</button></div><p class="hint">کد تا دو دقیقه معتبر است.</p></div>
           <p id="otp-countdown" class="otp-countdown" role="status"></p><button type="button" id="otp-back" class="text-link tracking-new-search">بازگشت به وضعیت ثبت‌نام</button>
         </section>
@@ -60,21 +60,20 @@ export function otpTrackPage() {
         summary=data;
         const states={
           awaiting_initial_approval:{title:'در انتظار تأیید اولیه مسئول مسجد',text:'درخواست شما ثبت شده و در انتظار بررسی اولیه مسئول مسجد است. نتیجه پس از بررسی اعلام خواهد شد.',symbol:'clock'},
-          expired_initial:{title:'مهلت تأیید اولیه پایان یافته است',text:'مسئول کانون تا پایان مهلت مقرر تصمیمی ثبت نکرد و ظرفیت آزاد شد.',symbol:'cancelled'},
-          expired_payment:{title:'مهلت پرداخت پایان یافته است',text:'رسید پرداخت در مهلت مقرر ارسال نشد و ظرفیت آزاد شد.',symbol:'cancelled'},
-          approved:{title:'ثبت‌نام شما تأیید شد!',text:'درخواست شما با موفقیت تأیید شده است و نیازی به اقدام دیگری ندارید.',symbol:'check'},
-          awaiting_receipt:{title:'ثبت‌نام شما هنوز کامل نشده است',text:'برای ادامه فرایند ثبت‌نام، لازم است رسید پرداخت را ارسال کنید.',symbol:'file'},
-          awaiting_review:{title:'درخواست شما در حال بررسی است',text:'رسید شما دریافت شده و منتظر بررسی مسئول کانون است.',symbol:'clock'},
-          needs_correction:{title:'ثبت‌نام شما نیازمند اصلاح است',text:'بخش مشخص‌شده را اصلاح کنید تا بررسی درخواست شما ادامه پیدا کند.',symbol:'news'},
-          rejected:{title:'درخواست ثبت‌نام شما رد شد',text:'نتیجه بررسی مسئول کانون در ادامه آمده است.',symbol:'rejected'},
-          cancelled:{title:'ثبت‌نام شما لغو شده است',text:'این درخواست لغو شده است. از همراهی شما با کانون معرفت سپاسگزاریم.',symbol:'cancelled'},
+          expired_initial:{title:'مهلت بررسی به پایان رسید',text:'بررسی اولیه ثبت‌نام در مهلت تعیین‌شده انجام نشد و ظرفیت آن آزاد شد.',symbol:'cancelled'},
+          expired_payment:{title:'مهلت پرداخت به پایان رسید',text:'ثبت‌نام شما در مهلت تعیین‌شده تکمیل نشد و ظرفیت آن آزاد شد.',symbol:'cancelled'},
+          approved:{title:'ثبت‌نام شما نهایی شد!',text:'از همراهی شما خوشحالیم. مشتاق دیدارتان هستیم.',symbol:'check'},
+          awaiting_receipt:{title:'یک قدم تا تکمیل ثبت‌نام',text:'برای نهایی شدن ثبت‌نام، یکی از روش‌های پرداخت زیر را انتخاب کنید.',symbol:'file'},
+          awaiting_review:{title:'رسید پرداخت دریافت شد',text:'رسید شما در انتظار بررسی است. فعلاً نیازی به اقدام دیگری نیست.',symbol:'clock'},
+          needs_correction:{title:'لطفاً ثبت‌نام خود را تکمیل کنید',text:'برای ادامه ثبت‌نام، توضیحات اعلام‌شده را مشاهده و موارد لازم را اصلاح کنید.',symbol:'news'},
+          rejected:{title:'درخواست ثبت‌نام تأیید نشد',text:'برای اطلاع از علت، توضیحات مسئول ثبت‌نام را مشاهده کنید.',symbol:'rejected'},
+          cancelled:{title:'ثبت‌نام شما لغو شد',text:'این ثبت‌نام دیگر فعال نیست.',symbol:'cancelled'},
         };
         const state={...(states[data.state] || {title:data.status_label,text:data.message,symbol:'clock'})};
         const fresh=pending.created && pending.tracking_code===activeCode;
-        if(fresh && data.state==='awaiting_receipt') {state.title='اطلاعات شما ثبت شد؛ یک مرحله دیگر باقی مانده است';state.text='برای ادامه ثبت‌نام، هزینه برنامه را پرداخت کنید و تصویر رسید را ارسال کنید.';}
-        if(fresh && data.state==='approved') state.title='ثبت‌نام شما با موفقیت تأیید شد';
-        if(data.state==='awaiting_receipt'){state.title='تأیید اولیه؛ در انتظار پرداخت';state.text='برای نهایی شدن ثبت‌نام، روش پرداخت خود را انتخاب کنید.';}
-        if(data.bale_pending_verification){state.title='پرداخت بله در حال بررسی است';state.text='پرداخت بله دریافت شده و نتیجه آن در حال استعلام است. تا اعلام نتیجه، می‌توانید دوباره به صفحه پرداخت بازگردید.';}
+        if(fresh && data.state==='approved') state.title='ثبت‌نام شما نهایی شد!';
+        if(data.state==='awaiting_receipt'){state.title='یک قدم تا تکمیل ثبت‌نام';state.text=data.message;}
+        if(data.bale_pending_verification){state.title='در حال بررسی پرداخت';state.text='اطلاعات پرداخت شما دریافت شده است. لطفاً تا مشخص شدن نتیجه، دوباره پرداخت نکنید.';}
         statusDeadline=data.state==='awaiting_receipt' && data.deadline ? new Date(data.deadline).getTime() : 0;
         const actions=data.state==='awaiting_receipt' ? [] : ['awaiting_receipt','needs_correction'].includes(data.state)
           ? data.actions.filter(item=>['receipt','answers','group'].includes(item.key)) : [];
@@ -86,8 +85,8 @@ export function otpTrackPage() {
         if(data.state==='awaiting_receipt' && Number(data.amount)>0){
           const settings=await api('payment-settings/').catch(()=>null);
           if(settings?.bale_configured || settings?.card_enabled){
-            const bale=settings?.bale_configured ? `<article class="payment-method-card payment-method-bale"><div class="payment-method-icon">${icon('card')}</div><div class="payment-method-content"><span class="payment-method-badge">روش پیشنهادی</span><h2>پرداخت در بله</h2><p>بدون احراز هویت مجدد در سایت، بدون ارسال رسید و با تأیید خودکار تراکنش.</p><button type="button" class="button button-wide" data-guest-bale>پرداخت در بله <span aria-hidden="true">←</span></button></div></article>` : '';
-            const card=settings?.card_enabled ? `<article class="payment-method-card payment-method-card-bank"><div class="payment-method-icon">${icon('card')}</div><div class="payment-method-content"><h2>کارت‌به‌کارت</h2><div class="creation-bank"><span>شماره کارت مقصد</span><strong dir="ltr">${e(settings.card_number.replace(/(\d{4})(?=\d)/g,'$1 '))}</strong><p>${e(settings.card_holder)} · ${e(settings.bank_name)}</p><button type="button" class="button button-outline button-small" data-copy="${e(settings.card_number)}">کپی شماره کارت</button></div>${settings.instructions ? `<p class="payment-method-instructions">${e(settings.instructions)}</p>` : ''}<p>پس از واریز، برای ارسال رسید احراز شماره موبایل لازم است.</p><button type="button" class="button button-outline button-wide" data-tracking-action="receipt">احراز هویت و ارسال رسید <span aria-hidden="true">←</span></button></div></article>` : '';
+            const bale=settings?.bale_configured ? `<article class="payment-method-card payment-method-bale"><div class="payment-method-icon">${icon('card')}</div><div class="payment-method-content"><span class="payment-method-badge">پیشنهادی</span><h2>پرداخت در بله</h2><p>هزینه ثبت‌نام را در پیام‌رسان بله پرداخت کنید. پس از تأیید پرداخت، ثبت‌نام شما به‌صورت خودکار نهایی می‌شود.</p><ul><li>بدون نیاز به ورود به سایت</li><li>بدون نیاز به ارسال رسید</li></ul><button type="button" class="button button-wide" data-guest-bale>پرداخت در بله <span aria-hidden="true">←</span></button></div></article>` : '';
+            const card=settings?.card_enabled ? `<article class="payment-method-card payment-method-card-bank"><div class="payment-method-icon">${icon('card')}</div><div class="payment-method-content"><h2>کارت‌به‌کارت</h2><p>مبلغ ثبت‌نام را به شماره کارت زیر واریز کنید.</p><div class="creation-bank"><span>شماره کارت مقصد</span><strong dir="ltr">${e(settings.card_number.replace(/(\d{4})(?=\d)/g,'$1 '))}</strong><p>${e(settings.card_holder)} · ${e(settings.bank_name)}</p><button type="button" class="button button-outline button-small" data-copy="${e(settings.card_number)}">کپی شماره کارت</button></div>${settings.instructions ? `<p class="payment-method-instructions">${e(settings.instructions)}</p>` : ''}<p>پس از واریز، شماره موبایل خود را تأیید کرده و تصویر رسید را ارسال کنید. ثبت‌نام شما پس از بررسی رسید نهایی خواهد شد.</p><button type="button" class="button button-outline button-wide" data-tracking-action="receipt">ارسال رسید پرداخت <span aria-hidden="true">←</span></button></div></article>` : '';
             result.insertAdjacentHTML('beforeend',`<section class="payment-methods" aria-label="انتخاب روش پرداخت"><div class="payment-methods-heading"><span class="small-label">مبلغ قابل پرداخت</span><strong>${money(data.amount)}</strong></div><div class="payment-method-stack">${bale}${bale && card ? '<div class="payment-method-divider" aria-hidden="true"><span>یا</span></div>' : ''}${card}</div></section>`);
             const guestBale=result.querySelector('[data-guest-bale]');
             if(guestBale) guestBale.addEventListener('click',async()=>{guestBale.disabled=true;try{const response=await api('payments/bale-start/',{method:'POST',data:{guest_grant:data.bale_guest_grant}});const target=new URL(response.redirect_url);if(target.protocol!=='https:')throw new Error('لینک بله معتبر نیست.');location.assign(target.href);}catch(error){guestBale.disabled=false;showFormError(result,error);}});
@@ -95,7 +94,7 @@ export function otpTrackPage() {
         }
         if(statusDeadline){result.insertAdjacentHTML('beforeend','<p class="tracking-deadline" data-registration-deadline></p>');updateRegistrationDeadlineClean();}
         const receiptAction=result.querySelector('[data-tracking-action="receipt"]');
-        if(receiptAction){receiptAction.classList.add('button-wide');receiptAction.firstChild.textContent='پرداخت و ارسال رسید ';}
+        if(receiptAction){receiptAction.classList.add('button-wide');receiptAction.firstChild.textContent='ارسال رسید پرداخت ';}
         if(pending.created && pending.tracking_code===activeCode) {
           result.insertAdjacentHTML('beforeend',`<div class="tracking-reference"><span class="small-label">کد پیگیری ثبت‌نام</span><strong class="tracking-code" dir="ltr">${e(activeCode)}</strong><button class="button button-outline button-small" type="button" data-copy="${e(activeCode)}">کپی کد پیگیری</button><p class="hint">کد پیگیری را نزد خود نگه دارید؛ بازیابی آن امکان‌پذیر نیست</p></div>`);
           if(pending.program) result.insertAdjacentHTML('beforeend',`<div class="register-another"><p>${data.state==='awaiting_receipt' ? 'ابتدا پرداخت این شرکت‌کننده را تکمیل کنید و کد پیگیری او را نگه دارید.' : 'برای شرکت‌کننده بعدی، یک فرم مستقل باز می‌شود.'}</p><a class="button button-outline" href="/programs/${encodeURIComponent(pending.program)}/register/?new=1">ثبت‌نام فرد دیگر در همین برنامه</a></div>`);
@@ -111,7 +110,7 @@ export function otpTrackPage() {
         const settings=await api('payment-settings/').catch(()=>null);
         if(disposed || activeCode!==code || summary?.state!=='awaiting_receipt' || !settings?.card_enabled) return;
         const actions=result.querySelector('.inline-actions');if(!actions) return;
-        actions.insertAdjacentHTML('beforebegin',`<section class="creation-payment"><span class="registration-pill">در انتظار پرداخت و ارسال رسید</span><div class="price">${money(pending.amount)}</div><div class="creation-bank"><span>شماره کارت مقصد</span><strong dir="ltr">${e(settings.card_number.replace(/(\d{4})(?=\d)/g,'$1 '))}</strong><p>${e(settings.card_holder)} · ${e(settings.bank_name)}</p><button type="button" class="button button-outline button-small" data-copy="${e(settings.card_number)}">کپی شماره کارت</button></div>${settings.instructions ? `<p>${e(settings.instructions)}</p>` : ''}<p class="hint">پس از پرداخت، رسید را ارسال کنید. ثبت‌نام پس از بررسی مسئول کانون نهایی می‌شود.</p></section>`);
+          actions.insertAdjacentHTML('beforebegin',`<section class="creation-payment"><span class="registration-pill">در انتظار پرداخت</span><div class="price">${money(pending.amount)}</div><div class="creation-bank"><span>شماره کارت مقصد</span><strong dir="ltr">${e(settings.card_number.replace(/(\d{4})(?=\d)/g,'$1 '))}</strong><p>${e(settings.card_holder)} · ${e(settings.bank_name)}</p><button type="button" class="button button-outline button-small" data-copy="${e(settings.card_number)}">کپی شماره کارت</button></div>${settings.instructions ? `<p>${e(settings.instructions)}</p>` : ''}<p class="hint">پس از واریز، تصویر یا فایل رسید خود را ارسال کنید. ثبت‌نام شما پس از بررسی و تأیید رسید نهایی خواهد شد.</p></section>`);
         bindCopyAccessible(result.querySelector('.creation-payment'));
       }
       async function lookup() {
@@ -124,7 +123,7 @@ export function otpTrackPage() {
           activeCode=code;showStatus(data);
           // Payment method cards are rendered here for every valid public tracking lookup.
 
-        } catch(error) { if(!disposed) showFormError(statusForm,error.status===404 ? new Error('ثبت‌نامی با این کد پیگیری پیدا نشد؛ کد را دوباره بررسی کنید.') : error); }
+        } catch(error) { if(!disposed) showFormError(statusForm,error.status===404 ? new Error('ثبت‌نامی با این کد پیگیری پیدا نشد. لطفاً کد را دوباره بررسی کنید.') : error); }
         finally { looking=false;if(!disposed){busy(statusForm,false);statusForm.removeAttribute("aria-busy");} }
       }
       function showChallenge(data) {
@@ -132,7 +131,7 @@ export function otpTrackPage() {
           resendAt:data.resendAt || Date.now()+data.resend_after*1000,expiresAt:data.expiresAt || Date.now()+data.expires_in*1000};
         deadline=challenge.resendAt; storage.set('otp:challenge',JSON.stringify(challenge));
         root.querySelector('#otp-request-step').hidden=true;root.querySelector('#otp-verify-step').hidden=false;
-        root.querySelector('#otp-message').textContent='کد تأیید به شماره زیر ارسال شد.';
+          root.querySelector('#otp-message').textContent='کد تأیید به شماره موبایل شما ارسال شد.';
         const digits=normalizeDigits(challenge.mobile).replace(/[^0-9]/g,'');
         root.querySelector('#otp-destination').textContent=digits.slice(0,4)+'•••••'+digits.slice(-2);tick();verify.elements.otp.focus();
       }

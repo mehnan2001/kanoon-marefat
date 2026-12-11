@@ -4,13 +4,13 @@ from django.utils import timezone
 from django.core import signing
 from django.conf import settings
 
-LABELS={'awaiting_initial_approval':'در انتظار تأیید اولیه مدیر','awaiting_receipt':'در انتظار پرداخت و ارسال رسید','awaiting_review':'در انتظار بررسی مدیر',
-        'needs_correction':'نیازمند اصلاح','approved':'تأییدشده','rejected':'ردشده','cancelled':'لغوشده','expired_initial':'منقضی؛ بدون تأیید اولیه','expired_payment':'منقضی؛ بدون ارسال رسید'}
-MESSAGES={'awaiting_initial_approval':'درخواست شما ثبت شده و در انتظار بررسی اولیه مسئول مسجد است. نتیجه پس از بررسی اعلام خواهد شد.',
-          'awaiting_receipt':'اطلاعات شما ثبت شد، اما ثبت‌نام هنوز نهایی نشده است. برای ادامه، هزینه برنامه را پرداخت و رسید را ارسال کنید.',
-          'awaiting_review':'درخواست شما در انتظار بررسی مسئول کانون است.',
-          'needs_correction':'مسئول کانون درخواست اصلاح داده است؛ بخش مشخص‌شده را پس از تأیید موبایل اصلاح کنید.',
-          'approved':'ثبت‌نام شما تأیید شده است.','rejected':'ثبت‌نام شما رد شده است.','cancelled':'این ثبت‌نام لغو شده است.','expired_initial':'مهلت تصمیم اولیه مدیر به پایان رسید و ظرفیت آزاد شد.','expired_payment':'مهلت ارسال رسید به پایان رسید و ظرفیت آزاد شد.'}
+LABELS={'awaiting_initial_approval':'در انتظار بررسی ثبت‌نام','awaiting_receipt':'در انتظار پرداخت','awaiting_review':'رسید پرداخت دریافت شد',
+        'needs_correction':'نیازمند اصلاح','approved':'ثبت‌نام نهایی شد','rejected':'تأیید نشد','cancelled':'ثبت‌نام لغو شد','expired_initial':'مهلت بررسی به پایان رسید','expired_payment':'مهلت پرداخت به پایان رسید'}
+MESSAGES={'awaiting_initial_approval':'درخواست شما ثبت شده است. نتیجه بررسی از طریق پیامک و صفحه پیگیری اعلام خواهد شد.',
+          'awaiting_receipt':'برای نهایی شدن ثبت‌نام، یکی از روش‌های پرداخت را انتخاب کنید.',
+          'awaiting_review':'رسید پرداخت شما دریافت شد و در انتظار بررسی مسئول ثبت‌نام است.',
+          'needs_correction':'برای ادامه ثبت‌نام، توضیحات اعلام‌شده را مشاهده و موارد لازم را اصلاح کنید.',
+          'approved':'از همراهی شما خوشحالیم. مشتاق دیدارتان هستیم.','rejected':'برای اطلاع از علت، توضیحات مسئول ثبت‌نام را مشاهده کنید.','cancelled':'این ثبت‌نام دیگر فعال نیست.','expired_initial':'بررسی اولیه ثبت‌نام در مهلت تعیین‌شده انجام نشد و ظرفیت آن آزاد شد.','expired_payment':'ثبت‌نام شما در مهلت تعیین‌شده تکمیل نشد و ظرفیت آن آزاد شد.'}
 
 
 def public_status(registration):
@@ -45,9 +45,12 @@ def public_status(registration):
             bale_guest_grant = signing.dumps({'registration': str(registration.pk), 'operation': 'bale_start',
                                               'version': registration.tracking_access_version},
                                              salt='payments.bale.guest-start.v1')
+    message = MESSAGES[state]
+    if state == 'awaiting_receipt' and not registration.program.requires_initial_approval:
+        message = 'اطلاعات ثبت‌نام شما ثبت شده است. برای نهایی شدن ثبت‌نام، یکی از روش‌های پرداخت را انتخاب کنید.'
     return {'tracking_code':registration.tracking_code,'program_title':registration.program.title,
             'amount':registration.amount,
-            'state':state,'status_label':LABELS[state],'message':MESSAGES[state],
+            'state':state,'status_label':LABELS[state],'message':message,
             'reason':reason,'details_require_otp':bool(registration.public_message),'actions':actions,
             'deadline':deadline,'expired_at':registration.expired_at,
             'bale_pending_verification': bool(bale_pending and any(p.error_code in {'awaiting_bale_inquiry','inquiry_failed_or_mismatch'} for p in registration.payments.filter(method='bale', status='pending'))),
