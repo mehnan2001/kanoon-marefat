@@ -64,3 +64,8 @@ class ReviewSerializer(serializers.Serializer):
 
 class OnlineStartSerializer(serializers.Serializer):
     registration = serializers.PrimaryKeyRelatedField(queryset=Registration.objects.all())
+    guest_grant = serializers.CharField(required=False, allow_blank=True, write_only=True)
+
+
+class BaleGuestStartSerializer(serializers.Serializer):
+    guest_grant = serializers.CharField()

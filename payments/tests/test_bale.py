@@ -166,3 +166,26 @@ class BalePaymentTests(MediaAPITestCase):
         handle_update({'message': {'chat': {'id': 42}, 'text': '/start ' + payment.bale_payload}})
         invoice = next(call for call in api_call.call_args_list if call.args[0] == 'sendInvoice')
         self.assertEqual(invoice.args[1]['provider_token'], 'test-token')
+
+    @override_settings(BALE_BOT_TOKEN='bot-token', BALE_TEST_WALLET_TOKEN='test-token', BALE_WEBHOOK_SECRET='secret')
+    @patch('payments.bale.api_call', return_value={'message_id': 91})
+    def test_public_tracking_issues_guest_bale_grant_without_otp(self, api_call):
+        from payments.bale import create_request
+        self.registration.review_state = 'approved'
+        self.registration.status = 'awaiting_payment'
+        self.registration.save(update_fields=['review_state', 'status'])
+        status_response = self.client.post(reverse('registration-public-status'), {'tracking_code': self.registration.tracking_code})
+        self.assertEqual(status_response.status_code, 200)
+        grant = status_response.data['bale_guest_grant']
+        self.assertTrue(grant)
+        response = self.client.post(reverse('payment-bale-start'), {'guest_grant': grant})
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertIn('masjed_bot', response.data['redirect_url'])
+
+    @override_settings(BALE_BOT_TOKEN='bot-token', BALE_TEST_WALLET_TOKEN='test-token', BALE_WEBHOOK_SECRET='secret')
+    def test_guest_bale_start_rejects_invalid_grant(self):
+        self.registration.review_state = 'approved'
+        self.registration.status = 'awaiting_payment'
+        self.registration.save(update_fields=['review_state', 'status'])
+        response = self.client.post(reverse('payment-bale-start'), {'registration': str(self.registration.pk), 'guest_grant': 'invalid'})
+        self.assertEqual(response.status_code, 403)

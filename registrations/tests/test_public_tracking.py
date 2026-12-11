@@ -44,7 +44,7 @@ class PublicTrackingTests(MediaAPITestCase):
         with patch('registrations.otp.get_provider') as provider:
             response=self.lookup()
         self.assertEqual(response.status_code,200,response.data)
-        self.assertEqual(set(response.data),{'tracking_code','program_title','state','status_label','message','reason','details_require_otp','actions','deadline','expired_at','bale_pending_verification'})
+        self.assertEqual(set(response.data),{'tracking_code','program_title','amount','state','status_label','message','reason','details_require_otp','actions','deadline','expired_at','bale_pending_verification','bale_guest_grant'})
         self.assertEqual(response.data['state'],'awaiting_receipt')
         self.assertEqual(response.data['actions'],[{'key':'receipt','label':'ارسال رسید'}])
         for private in [str(self.row.pk),'PRIVATE-NAME','PRIVATE-ANSWER',self.row.phone,self.row.email]:

@@ -188,6 +188,7 @@ class PublicTrackingActionSerializer(serializers.Serializer):
 class PublicTrackingStatusSerializer(serializers.Serializer):
     tracking_code=serializers.CharField()
     program_title=serializers.CharField()
+    amount=serializers.DecimalField(max_digits=12, decimal_places=0)
     state=serializers.CharField()
     status_label=serializers.CharField()
     message=serializers.CharField()
@@ -197,6 +198,7 @@ class PublicTrackingStatusSerializer(serializers.Serializer):
     deadline=serializers.DateTimeField(allow_null=True)
     expired_at=serializers.DateTimeField(allow_null=True)
     bale_pending_verification=serializers.BooleanField()
+    bale_guest_grant=serializers.CharField(allow_blank=True)
 
 
 class OTPVerifySerializer(serializers.Serializer):

@@ -50,7 +50,7 @@ export function otpTrackPage() {
       }
       const interval=setInterval(()=>{tick();updateRegistrationDeadline();},1000);
       function updateRegistrationDeadline(){root.querySelectorAll('[data-registration-deadline]').forEach(node=>{const left=Math.max(0,Math.ceil((statusDeadline-Date.now())/1000));node.textContent=left ? `زمان باقی‌مانده: ${fa(Math.floor(left/86400))} روز، ${fa(Math.floor(left%86400/3600))} ساعت، ${fa(Math.floor(left%3600/60))} دقیقه و ${fa(left%60)} ثانیه` : 'مهلت به پایان رسیده است؛ وضعیت را دوباره بررسی کنید.';});}
-      function showStatus(data) {
+      async function showStatus(data) {
         summary=data;
         const states={
           awaiting_initial_approval:{title:'در انتظار تأیید اولیه مسئول مسجد',text:'درخواست شما ثبت شده و در انتظار بررسی اولیه مسئول مسجد است. نتیجه پس از بررسی اعلام خواهد شد.',symbol:'clock'},
@@ -70,13 +70,23 @@ export function otpTrackPage() {
         if(data.state==='awaiting_receipt'){state.title='تأیید اولیه؛ در انتظار پرداخت';state.text='تأیید اولیه انجام شده است. برای پرداخت و ارسال رسید اقدام کنید.';}
         if(data.bale_pending_verification){state.title='پرداخت بله در حال بررسی است';state.text='پرداخت بله دریافت شده و نتیجه آن در حال استعلام است. تا اعلام نتیجه، می‌توانید دوباره به صفحه پرداخت بازگردید.';}
         statusDeadline=data.state==='awaiting_receipt' && data.deadline ? new Date(data.deadline).getTime() : 0;
-        const actions=['awaiting_receipt','needs_correction'].includes(data.state)
+        const actions=data.state==='awaiting_receipt' ? [] : ['awaiting_receipt','needs_correction'].includes(data.state)
           ? data.actions.filter(item=>['receipt','answers','group'].includes(item.key)) : [];
         const details=data.state==='approved' || (['rejected','cancelled'].includes(data.state) && data.details_require_otp);
         const symbol=['rejected','cancelled'].includes(state.symbol)
           ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="${state.symbol==='rejected' ? 'm9 9 6 6m0-6-6 6' : 'm6 6 12 12'}"/></svg>` : icon(state.symbol);
         result.className=`tracking-outcome outcome-${e(data.state)}`;
         result.innerHTML=`<div class="outcome-symbol">${symbol}</div><h1 tabindex="-1">${e(state.title)}</h1><p class="tracking-program">${e(data.program_title)}</p><p class="tracking-description">${e(state.text)}</p>${data.reason ? `<div class="tracking-reason"><span>دلیل اعلام‌شده</span><strong>${e(data.reason)}</strong></div>` : ''}${actions.length || details ? `<div class="inline-actions">${actions.map(item=>`<button type="button" class="button" data-tracking-action="${e(item.key)}">${data.state==='awaiting_receipt' && item.key==='receipt' ? 'ارسال رسید پرداخت' : e(item.label)}<span aria-hidden="true">←</span></button>`).join('')}${details ? '<button type="button" class="button button-outline" data-tracking-action="details">مشاهده اطلاعات ثبت‌نام</button>' : ''}</div>` : ''}`;
+        if(data.state==='awaiting_receipt' && data.bale_guest_grant && Number(data.amount)>0){
+          const settings=await api('payment-settings/').catch(()=>null);
+          if(settings?.bale_configured || settings?.card_enabled){
+            const bale=settings?.bale_configured ? `<article class="payment-method-card payment-method-bale"><div class="payment-method-icon">🕌</div><div><span class="small-label">روش پیشنهادی</span><h2>پرداخت در بله</h2><p>بدون ورود مجدد، بدون ارسال رسید و با تأیید خودکار تراکنش.</p><button type="button" class="button button-wide" data-guest-bale>پرداخت در بله ←</button></div></article>` : '';
+            const card=settings?.card_enabled ? `<article class="payment-method-card"><div class="payment-method-icon">💳</div><div><h2>کارت‌به‌کارت</h2><p>پس از واریز، با احراز شماره موبایل رسید را ارسال کنید تا مسئول ثبت‌نام بررسی کند.</p><button type="button" class="button button-outline button-wide" data-tracking-action="receipt">پرداخت و ارسال رسید ←</button></div></article>` : '';
+            result.insertAdjacentHTML('beforeend',`<section class="payment-methods" aria-label="انتخاب روش پرداخت"><div class="payment-methods-heading"><span class="small-label">مرحله پرداخت</span><strong>${money(data.amount)}</strong></div><div class="payment-method-grid">${bale}${card}</div></section>`);
+            const guestBale=result.querySelector('[data-guest-bale]');
+            if(guestBale) guestBale.addEventListener('click',async()=>{guestBale.disabled=true;try{const response=await api('payments/bale-start/',{method:'POST',data:{guest_grant:data.bale_guest_grant}});const target=new URL(response.redirect_url);if(target.protocol!=='https:')throw new Error('لینک بله معتبر نیست.');location.assign(target.href);}catch(error){guestBale.disabled=false;showFormError(result,error);}});
+          }
+        }
         if(statusDeadline){result.insertAdjacentHTML('beforeend','<p class="tracking-deadline" data-registration-deadline></p>');updateRegistrationDeadline();}
         const receiptAction=result.querySelector('[data-tracking-action="receipt"]');
         if(receiptAction){receiptAction.classList.add('button-wide');receiptAction.firstChild.textContent='پرداخت و ارسال رسید ';}

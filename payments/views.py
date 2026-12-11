@@ -12,7 +12,7 @@ from core.mixins import PrivateResponseMixin
 from registrations.permissions import check_registration_access
 from .models import Payment, PaymentConfiguration
 from .serializers import (PaymentSerializer, ReceiptSubmitSerializer, ReviewSerializer,
-                          PaymentConfigurationSerializer, OnlineStartSerializer)
+                          PaymentConfigurationSerializer, OnlineStartSerializer, BaleGuestStartSerializer)
 from . import services
 from . import bale
 
@@ -146,10 +146,26 @@ class PaymentViewSet(PrivateResponseMixin, mixins.ListModelMixin, mixins.Retriev
     @extend_schema(request=OnlineStartSerializer, responses={201: OpenApiTypes.OBJECT})
     @action(detail=False, methods=['post'], url_path='bale-start')
     def bale_start(self, request):
-        serializer = OnlineStartSerializer(data=request.data)
+        guest_mode = bool(request.data.get('guest_grant'))
+        serializer = BaleGuestStartSerializer(data=request.data) if guest_mode else OnlineStartSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        registration = serializer.validated_data['registration']
-        check_registration_access(request, registration)
+        guest_grant = serializer.validated_data.get('guest_grant')
+        if guest_grant:
+            from django.core import signing
+            from registrations.models import Registration
+            try:
+                grant = signing.loads(guest_grant, max_age=settings.BALE_GUEST_GRANT_SECONDS,
+                                      salt='payments.bale.guest-start.v1')
+            except signing.BadSignature:
+                from rest_framework.exceptions import PermissionDenied
+                raise PermissionDenied('مجوز شروع پرداخت بله معتبر یا فعال نیست.')
+            registration = Registration.objects.filter(pk=grant.get('registration')).first()
+            if not registration or grant.get('operation') != 'bale_start' or grant.get('version') != registration.tracking_access_version:
+                from rest_framework.exceptions import PermissionDenied
+                raise PermissionDenied('مجوز شروع پرداخت بله به این ثبت‌نام مربوط نیست.')
+        else:
+            registration = serializer.validated_data['registration']
+            check_registration_access(request, registration)
         payment, redirect_url = bale.create_request(registration.pk)
         return Response({'payment': payment.pk, 'redirect_url': redirect_url, 'expires_at': payment.expires_at}, status=status.HTTP_201_CREATED)
 

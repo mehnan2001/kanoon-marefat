@@ -1,6 +1,8 @@
 """A strict, non-personal projection for possession of a public tracking code."""
 from .review import REASONS
 from django.utils import timezone
+from django.core import signing
+from django.conf import settings
 
 LABELS={'awaiting_initial_approval':'در انتظار تأیید اولیه مدیر','awaiting_receipt':'در انتظار پرداخت و ارسال رسید','awaiting_review':'در انتظار بررسی مدیر',
         'needs_correction':'نیازمند اصلاح','approved':'تأییدشده','rejected':'ردشده','cancelled':'لغوشده','expired_initial':'منقضی؛ بدون تأیید اولیه','expired_payment':'منقضی؛ بدون ارسال رسید'}
@@ -36,8 +38,17 @@ def public_status(registration):
             reason=REASONS['invalid_receipt']
     deadline = registration.payment_deadline if state=='awaiting_receipt' else None
     bale_pending = registration.payments.filter(status='pending', method='bale', expires_at__gt=timezone.now()).exists()
+    bale_guest_grant = ''
+    if state == 'awaiting_receipt':
+        from payments.bale import configured
+        if configured():
+            bale_guest_grant = signing.dumps({'registration': str(registration.pk), 'operation': 'bale_start',
+                                              'version': registration.tracking_access_version},
+                                             salt='payments.bale.guest-start.v1')
     return {'tracking_code':registration.tracking_code,'program_title':registration.program.title,
+            'amount':registration.amount,
             'state':state,'status_label':LABELS[state],'message':MESSAGES[state],
             'reason':reason,'details_require_otp':bool(registration.public_message),'actions':actions,
             'deadline':deadline,'expired_at':registration.expired_at,
-            'bale_pending_verification': bool(bale_pending and any(p.error_code in {'awaiting_bale_inquiry','inquiry_failed_or_mismatch'} for p in registration.payments.filter(method='bale', status='pending')))}
+            'bale_pending_verification': bool(bale_pending and any(p.error_code in {'awaiting_bale_inquiry','inquiry_failed_or_mismatch'} for p in registration.payments.filter(method='bale', status='pending'))),
+            'bale_guest_grant': bale_guest_grant}
