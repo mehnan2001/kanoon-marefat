@@ -256,11 +256,20 @@ def send_invoice_for_start(update):
     if payment.bale_invoice_id:
         send_message(chat_id, bale_message('invoice_sent', program=payment.registration.program.title, amount=payment.amount))
         return
-    title = payment.registration.program.title[:32]
-    result = api_call('sendInvoice', {'chat_id': chat_id, 'title': title,
-        'description': f'\u067e\u0631\u062f\u0627\u062e\u062a \u062b\u0628\u062a\u200c\u0646\u0627\u0645 {title}'[:255], 'payload': payment.bale_payload,
+    invoice_title = '🧾 صورتحساب ثبت‌نام'
+    test_prefix = '🧪 پرداخت آزمایشی\n\n' if is_test_mode() else ''
+    description_tail = (f'\n\n💳 مبلغ قابل پرداخت: {format_toman(payment.amount)} تومان\n\n'
+        'پس از تأیید پرداخت، ثبت‌نام شما به‌صورت خودکار نهایی می‌شود.\n\n'
+        'نیازی به ارسال رسید نیست.\n\n'
+        f'🕌 {ORG_NAME}')
+    program_prefix = '📌 برنامه: '
+    program_limit = max(0, 255 - len(test_prefix) - len(program_prefix) - len(description_tail))
+    program_title = payment.registration.program.title[:program_limit]
+    invoice_description = test_prefix + program_prefix + program_title + description_tail
+    result = api_call('sendInvoice', {'chat_id': chat_id, 'title': invoice_title,
+        'description': invoice_description, 'payload': payment.bale_payload,
         'provider_token': wallet_token(config), 'currency': 'IRR',
-        'prices': [{'label': title, 'amount': rial_amount(payment.amount)}]})
+        'prices': [{'label': 'هزینه ثبت‌نام', 'amount': rial_amount(payment.amount)}]})
     invoice_id = (result or {}).get('message_id') if isinstance(result, dict) else None
     if invoice_id is not None:
         payment.bale_invoice_id = str(invoice_id)

@@ -62,7 +62,16 @@ class BalePaymentTests(MediaAPITestCase):
         update = {'message': {'chat': {'id': 42}, 'text': '/start ' + payment.bale_payload, 'from': {'id': 42}}}
         handle_update(update)
         self.assertEqual(api_call.call_args_list[0].args[0], 'sendInvoice')
-        self.assertEqual(api_call.call_args_list[0].args[1]['prices'][0]['amount'], 3500000)
+        invoice_payload = api_call.call_args_list[0].args[1]
+        self.assertEqual(invoice_payload['title'], '🧾 صورتحساب ثبت‌نام')
+        self.assertIn('📌 برنامه: Bale Camp', invoice_payload['description'])
+        self.assertIn('💳 مبلغ قابل پرداخت: ۳۵۰٬۰۰۰ تومان', invoice_payload['description'])
+        self.assertIn('🕌 مسجدالمهدی (عج)', invoice_payload['description'])
+        self.assertNotIn(r'\n', invoice_payload['description'])
+        self.assertNotIn('Bale Camp', invoice_payload['title'])
+        self.assertEqual(invoice_payload['prices'][0]['label'], 'هزینه ثبت‌نام')
+        self.assertEqual(invoice_payload['prices'][0]['amount'], 3500000)
+        self.assertEqual(invoice_payload['currency'], 'IRR')
         payment.refresh_from_db(); self.assertEqual(payment.bale_invoice_id, '77')
         successful = {'currency': 'IRR', 'total_amount': 3500000, 'invoice_payload': payment.bale_payload,
                       'telegram_payment_charge_id': 'tx-1', 'provider_payment_charge_id': 'ref-1'}
