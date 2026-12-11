@@ -1,9 +1,4 @@
-"""Central Bale wallet-payment integration.
-
-The website never trusts a deep-link or webhook as proof of payment. The bot
-webhook validates the payload and the official SuccessfulPayment fields, then
-the server may re-check the transaction with inquireTransaction.
-"""
+"""Server-side Bale wallet integration; no webhook is trusted as payment proof."""
 import json
 import secrets
 from datetime import timedelta
@@ -25,9 +20,13 @@ def rial_amount(toman):
     return int(Decimal(toman) * 10)
 
 
+def wallet_token(config):
+    return settings.BALE_TEST_WALLET_TOKEN if config.bale_test_mode else settings.BALE_WALLET_TOKEN
+
+
 def configured():
-    c = PaymentConfiguration.objects.filter(pk=1, bale_enabled=True).first()
-    return c if c and c.bale_username and settings.BALE_BOT_TOKEN and settings.BALE_WALLET_TOKEN else None
+    config = PaymentConfiguration.objects.filter(pk=1, bale_enabled=True).first()
+    return config if config and config.bale_username and settings.BALE_BOT_TOKEN and wallet_token(config) and settings.BALE_WEBHOOK_SECRET else None
 
 
 @transaction.atomic
@@ -37,20 +36,22 @@ def create_request(registration_id):
     config = configured()
     if not config:
         raise ValidationError('پرداخت بله هنوز توسط مدیر تنظیم و فعال نشده است.')
+    active = Payment.objects.filter(registration=registration, method=Payment.Method.BALE,
+                                    status=Payment.Status.PENDING, expires_at__gt=timezone.now()).first()
+    if active:
+        template = settings.BALE_BOT_DEEPLINK_TEMPLATE
+        return active, template.format(username=config.bale_username, payload=quote(active.bale_payload, safe=''))
     now = timezone.now()
-    payment = Payment.objects.create(
-        registration=registration, amount=registration.amount, method=Payment.Method.BALE,
-        gateway='bale', bale_payload=secrets.token_urlsafe(32),
-        expires_at=now + timedelta(minutes=settings.BALE_PAYMENT_EXPIRY_MINUTES),
-    )
+    payment = Payment.objects.create(registration=registration, amount=registration.amount,
+        method=Payment.Method.BALE, gateway='bale', bale_payload=secrets.token_urlsafe(32),
+        expires_at=now + timedelta(minutes=settings.BALE_PAYMENT_EXPIRY_MINUTES))
     template = settings.BALE_BOT_DEEPLINK_TEMPLATE
     return payment, template.format(username=config.bale_username, payload=quote(payment.bale_payload, safe=''))
 
 
 def api_call(method, payload):
-    token = settings.BALE_BOT_TOKEN
     body = json.dumps(payload).encode()
-    request = Request(f'https://tapi.bale.ai/bot{token}/{method}', data=body,
+    request = Request(f'https://tapi.bale.ai/bot{settings.BALE_BOT_TOKEN}/{method}', data=body,
                       headers={'Content-Type': 'application/json'}, method='POST')
     with urlopen(request, timeout=settings.BALE_API_TIMEOUT) as response:
         data = json.loads(response.read())
@@ -59,42 +60,71 @@ def api_call(method, payload):
     return data.get('result')
 
 
-def handle_update(update):
-    """Handle /start, pre_checkout_query and successful_payment updates.
+def send_message(chat_id, text):
+    return api_call('sendMessage', {'chat_id': chat_id, 'text': text})
 
-    This function is deliberately small and idempotent so it can be called by
-    either a Django webhook or a test fixture.
-    """
-    if 'pre_checkout_query' in update:
-        query = update['pre_checkout_query']
-        payload = query.get('invoice_payload', '')
-        payment = Payment.objects.filter(bale_payload=payload, method=Payment.Method.BALE).first()
-        valid = bool(payment and payment.status == Payment.Status.PENDING and payment.expires_at and payment.expires_at > timezone.now() and rial_amount(payment.amount) == query.get('total_amount') and query.get('currency') == 'IRR')
-        api_call('answerPreCheckoutQuery', {'pre_checkout_query_id': query['id'], 'ok': valid, **({} if valid else {'error_message': 'صورتحساب منقضی یا نامعتبر است.'})})
-        return
+
+def start_payload(update):
     message = update.get('message') or {}
-    successful = message.get('successful_payment')
-    if not successful:
+    text = (message.get('text') or '').strip()
+    if not text:
+        return message, ''
+    command, _, payload = text.partition(' ')
+    return message, payload.strip() if command.split('@', 1)[0] == '/start' else ''
+
+
+def send_invoice_for_start(update):
+    message, payload = start_payload(update)
+    chat_id = (message.get('chat') or {}).get('id')
+    if not payload:
+        send_message(chat_id, 'برای شروع پرداخت، از لینک پرداخت سایت استفاده کنید.')
         return
-    payment = Payment.objects.filter(bale_payload=successful.get('invoice_payload'), method=Payment.Method.BALE).first()
-    if not payment:
+    payment = Payment.objects.select_related('registration__program').filter(
+        bale_payload=payload, method=Payment.Method.BALE).first()
+    config = configured()
+    if not payment or not config or payment.status != Payment.Status.PENDING or not payment.expires_at or payment.expires_at <= timezone.now():
+        send_message(chat_id, 'این درخواست پرداخت نامعتبر یا منقضی شده است. لطفاً از سایت درخواست جدیدی ایجاد کنید.')
         return
-    with transaction.atomic():
-        payment = Payment.objects.select_for_update().select_related('registration').get(pk=payment.pk)
-        if payment.status == Payment.Status.APPROVED:
-            return
-        if payment.status != Payment.Status.PENDING or payment.expires_at <= timezone.now():
-            payment.error_code = 'late_successful_payment'; payment.save(update_fields=['error_code', 'updated_at']); return
-        if successful.get('currency') != 'IRR' or successful.get('total_amount') != rial_amount(payment.amount):
-            payment.error_code = 'amount_or_currency_mismatch'; payment.save(update_fields=['error_code', 'updated_at']); return
-        payment.status = Payment.Status.APPROVED
-        payment.external_transaction_id = successful.get('telegram_payment_charge_id', '')
-        payment.reference = successful.get('provider_payment_charge_id', '')
-        payment.paid_at = timezone.now()
-        payment.reviewed_at = payment.paid_at
-        payment.provider_data = {'user_id': (message.get('from') or {}).get('id')}
-        payment.save(update_fields=['status', 'external_transaction_id', 'reference', 'paid_at', 'reviewed_at', 'provider_data', 'updated_at'])
-        registration = payment.registration
+    try:
+        ensure_payable(payment.registration, ignore_payment_id=payment.pk)
+    except ValidationError:
+        send_message(chat_id, 'این ثبت‌نام دیگر در وضعیت قابل پرداخت نیست.')
+        return
+    if payment.bale_invoice_id:
+        send_message(chat_id, 'صورتحساب این درخواست قبلاً ارسال شده است؛ همان صورتحساب را پرداخت کنید.')
+        return
+    title = payment.registration.program.title[:32]
+    result = api_call('sendInvoice', {'chat_id': chat_id, 'title': title,
+        'description': f'پرداخت ثبت‌نام {title}'[:255], 'payload': payment.bale_payload,
+        'provider_token': wallet_token(config), 'currency': 'IRR',
+        'prices': [{'label': title, 'amount': rial_amount(payment.amount)}]})
+    invoice_id = (result or {}).get('message_id') if isinstance(result, dict) else None
+    if invoice_id is not None:
+        payment.bale_invoice_id = str(invoice_id)
+        payment.save(update_fields=['bale_invoice_id', 'updated_at'])
+    send_message(chat_id, 'صورتحساب ارسال شد. پس از پرداخت، نتیجه به‌صورت خودکار بررسی می‌شود.')
+
+
+def finalize_verified_payment(payment, inquiry, successful, message):
+    tx_id = successful.get('telegram_payment_charge_id')
+    if not tx_id or inquiry.get('id') != tx_id or inquiry.get('status') != 'paid':
+        raise ValidationError('تراکنش بله قابل تأیید نیست.')
+    if inquiry.get('amount') != rial_amount(payment.amount) or successful.get('total_amount') != rial_amount(payment.amount) or successful.get('currency') != 'IRR':
+        raise ValidationError('مبلغ یا ارز تراکنش بله با درخواست مطابقت ندارد.')
+    if Payment.objects.filter(external_transaction_id=tx_id).exclude(pk=payment.pk).exists():
+        raise ValidationError('شناسه تراکنش بله قبلاً ثبت شده است.')
+    payment.status = Payment.Status.APPROVED
+    payment.external_transaction_id = tx_id
+    payment.reference = successful.get('provider_payment_charge_id', '')
+    payment.paid_at = timezone.now()
+    payment.reviewed_at = payment.paid_at
+    payment.error_code = ''
+    payment.provider_data = {'successful_payment': successful, 'inquire_transaction': inquiry,
+                             'user_id': (message.get('from') or {}).get('id')}
+    payment.save(update_fields=['status', 'external_transaction_id', 'reference', 'paid_at',
+                                'reviewed_at', 'error_code', 'provider_data', 'updated_at'])
+    registration = payment.registration
+    if registration.status == Registration.Status.AWAITING_PAYMENT:
         registration.status = Registration.Status.CONFIRMED
         registration.review_state = 'approved'
         registration.public_message = 'پرداخت بله با موفقیت تأیید شد.'
@@ -103,25 +133,64 @@ def handle_update(update):
         registration.save(update_fields=['status', 'review_state', 'public_message', 'updated_at'])
 
 
+def handle_update(update):
+    if 'pre_checkout_query' in update:
+        query = update['pre_checkout_query']
+        payment = Payment.objects.select_related('registration').filter(
+            bale_payload=query.get('invoice_payload'), method=Payment.Method.BALE).first()
+        valid = bool(payment and payment.status == Payment.Status.PENDING and
+            payment.registration.status == Registration.Status.AWAITING_PAYMENT and
+            payment.expires_at and payment.expires_at > timezone.now() and
+            query.get('currency') == 'IRR' and query.get('total_amount') == rial_amount(payment.amount))
+        api_call('answerPreCheckoutQuery', {'pre_checkout_query_id': query['id'], 'ok': valid,
+            **({} if valid else {'error_message': 'صورتحساب منقضی یا نامعتبر است.'})})
+        return
+    message, payload = start_payload(update)
+    if payload or (message.get('text') or '').strip().split('@', 1)[0] == '/start':
+        send_invoice_for_start(update)
+        return
+    successful = message.get('successful_payment')
+    if not successful:
+        return
+    payment = Payment.objects.select_related('registration').filter(
+        bale_payload=successful.get('invoice_payload'), method=Payment.Method.BALE).first()
+    if not payment:
+        return
+    with transaction.atomic():
+        payment = Payment.objects.select_for_update().select_related('registration').get(pk=payment.pk)
+        if payment.status == Payment.Status.APPROVED:
+            return
+        payment.provider_data = {'successful_payment': successful, 'user_id': (message.get('from') or {}).get('id')}
+        tx_id = successful.get('telegram_payment_charge_id')
+        if not tx_id:
+            payment.error_code = 'missing_transaction_id'
+            payment.save(update_fields=['external_transaction_id', 'provider_data', 'error_code', 'updated_at'])
+            return
+        if Payment.objects.filter(external_transaction_id=tx_id).exclude(pk=payment.pk).exists():
+            payment.error_code = 'duplicate_external_transaction'
+            payment.save(update_fields=['provider_data', 'error_code', 'updated_at'])
+            return
+        payment.external_transaction_id = tx_id
+        if payment.status != Payment.Status.PENDING or not payment.expires_at or payment.expires_at <= timezone.now() or payment.registration.status != Registration.Status.AWAITING_PAYMENT:
+            payment.error_code = 'late_or_cancelled_successful_payment'
+            payment.save(update_fields=['provider_data', 'error_code', 'updated_at'])
+            return
+            payment.save(update_fields=['external_transaction_id', 'provider_data', 'updated_at'])
+        try:
+            inquiry = api_call('inquireTransaction', {'transaction_id': successful.get('telegram_payment_charge_id')})
+            finalize_verified_payment(payment, inquiry, successful, message)
+        except Exception as exc:
+            payment.error_code = 'inquiry_failed_or_mismatch'
+            payment.provider_data = {**payment.provider_data, 'inquiry_error': type(exc).__name__}
+            payment.save(update_fields=['external_transaction_id', 'error_code', 'provider_data', 'updated_at'])
+
+
 @transaction.atomic
 def inquire_payment(payment_id):
     payment = Payment.objects.select_for_update().select_related('registration').get(pk=payment_id)
     if payment.method != Payment.Method.BALE or not payment.external_transaction_id:
         raise ValidationError('شناسه تراکنش بله برای استعلام موجود نیست.')
     result = api_call('inquireTransaction', {'transaction_id': payment.external_transaction_id})
-    if result.get('id') != payment.external_transaction_id or result.get('amount') != rial_amount(payment.amount) or result.get('status') != 'paid':
-        payment.provider_data = {'inquire': result}
-        payment.error_code = 'inquire_not_paid_or_mismatch'
-        payment.save(update_fields=['provider_data', 'error_code', 'updated_at'])
-        return payment
-    if payment.status != Payment.Status.APPROVED:
-        payment.status = Payment.Status.APPROVED
-        payment.paid_at = payment.paid_at or timezone.now()
-        payment.save(update_fields=['status', 'paid_at', 'updated_at'])
-        registration = payment.registration
-        if registration.status == Registration.Status.AWAITING_PAYMENT:
-            registration.status = Registration.Status.CONFIRMED
-            registration.review_state = 'approved'
-            registration.public_message = 'پرداخت بله با استعلام مدیر تأیید شد.'
-            registration.save(update_fields=['status', 'review_state', 'public_message', 'updated_at'])
+    successful = payment.provider_data.get('successful_payment', {})
+    finalize_verified_payment(payment, result, successful, {'from': {}})
     return payment

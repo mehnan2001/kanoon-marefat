@@ -14,4 +14,5 @@ class Migration(migrations.Migration):
         migrations.AddField('payment', 'expires_at', models.DateTimeField(blank=True, null=True)),
         migrations.AddField('payment', 'error_code', models.CharField(blank=True, max_length=80)),
         migrations.AddField('payment', 'provider_data', models.JSONField(blank=True, default=dict)),
+        migrations.AddConstraint('payment', models.UniqueConstraint(condition=~models.Q(('external_transaction_id', '')), fields=('external_transaction_id',), name='unique_bale_external_transaction')),
     ]

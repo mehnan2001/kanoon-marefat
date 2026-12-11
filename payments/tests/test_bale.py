@@ -18,7 +18,7 @@ class BalePaymentTests(MediaAPITestCase):
         PaymentConfiguration.objects.create(bale_enabled=True, bale_username='masjed_bot')
         self.headers = access_headers(self.registration)
 
-    @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='WALLET-TEST-1111111111111111')
+    @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='real-token-not-used', BALE_WEBHOOK_SECRET='secret')
     def test_start_uses_database_amount_and_secure_expiring_payload(self):
         response = self.client.post(reverse('payment-bale-start'), {'registration': str(self.registration.pk), 'amount': 1}, **self.headers)
         self.assertEqual(response.status_code, 201, response.data)
@@ -27,14 +27,54 @@ class BalePaymentTests(MediaAPITestCase):
         self.assertTrue(payment.bale_payload)
         self.assertIn('masjed_bot', response.data['redirect_url'])
 
-    @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='WALLET-TEST-1111111111111111')
+    @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='real-token-not-used', BALE_WEBHOOK_SECRET='secret')
     @patch('payments.bale.api_call')
-    def test_successful_payment_is_idempotent_and_matches_rial_amount(self, api_call):
-        payment, _ = __import__('payments.bale', fromlist=['create_request']).create_request(self.registration.pk)
-        update = {'message': {'successful_payment': {'currency': 'IRR', 'total_amount': 3500000, 'invoice_payload': payment.bale_payload, 'telegram_payment_charge_id': 'tx-1', 'provider_payment_charge_id': 'ref-1'}, 'from': {'id': 42}}}
-        self.client.post(reverse('payment-bale-webhook'), update, format='json')
-        self.client.post(reverse('payment-bale-webhook'), update, format='json')
+    def test_start_sends_invoice_and_success_requires_inquiry(self, api_call):
+        from payments.bale import handle_update, create_request
+        payment, _ = create_request(self.registration.pk)
+        api_call.side_effect = [
+            {'message_id': 77}, {'message_id': 78},
+            {'id': 'tx-1', 'status': 'paid', 'amount': 3500000},
+        ]
+        update = {'message': {'chat': {'id': 42}, 'text': '/start ' + payment.bale_payload, 'from': {'id': 42}}}
+        handle_update(update)
+        self.assertEqual(api_call.call_args_list[0].args[0], 'sendInvoice')
+        self.assertEqual(api_call.call_args_list[0].args[1]['prices'][0]['amount'], 3500000)
+        payment.refresh_from_db(); self.assertEqual(payment.bale_invoice_id, '77')
+        successful = {'currency': 'IRR', 'total_amount': 3500000, 'invoice_payload': payment.bale_payload,
+                      'telegram_payment_charge_id': 'tx-1', 'provider_payment_charge_id': 'ref-1'}
+        handle_update({'message': {'successful_payment': successful, 'from': {'id': 42}}})
         payment.refresh_from_db(); self.registration.refresh_from_db()
         self.assertEqual(payment.status, Payment.Status.APPROVED)
         self.assertEqual(self.registration.status, Registration.Status.CONFIRMED)
+
+    @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='real-token-not-used', BALE_WEBHOOK_SECRET='secret')
+    @patch('payments.bale.api_call')
+    def test_webhook_rejects_without_secret_and_mismatch(self, api_call):
+        payment, _ = __import__('payments.bale', fromlist=['create_request']).create_request(self.registration.pk)
+        update = {'message': {'successful_payment': {'invoice_payload': payment.bale_payload}}}
+        self.assertEqual(self.client.post(reverse('payment-bale-webhook'), update, format='json').status_code, 403)
+        self.assertEqual(self.client.post(reverse('payment-bale-webhook'), update, format='json', HTTP_X_BALE_WEBHOOK_SECRET='bad').status_code, 403)
+        api_call.assert_not_called()
+
+    @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='real-token-not-used', BALE_WEBHOOK_SECRET='secret')
+    @patch('payments.bale.api_call')
+    def test_successful_payment_failure_stays_pending_for_retry(self, api_call):
+        payment, _ = __import__('payments.bale', fromlist=['create_request']).create_request(self.registration.pk)
+        update = {'message': {'successful_payment': {'currency': 'IRR', 'total_amount': 3500000, 'invoice_payload': payment.bale_payload, 'telegram_payment_charge_id': 'tx-1', 'provider_payment_charge_id': 'ref-1'}, 'from': {'id': 42}}}
+        api_call.side_effect = [RuntimeError('timeout')]
+        response = self.client.post(reverse('payment-bale-webhook'), update, format='json', HTTP_X_BALE_WEBHOOK_SECRET='secret')
+        payment.refresh_from_db(); self.registration.refresh_from_db()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(payment.status, Payment.Status.PENDING)
+        self.assertEqual(payment.error_code, 'inquiry_failed_or_mismatch')
         self.assertEqual(Payment.objects.count(), 1)
+
+    @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='real-token-not-used', BALE_TEST_WALLET_TOKEN='test-token', BALE_WEBHOOK_SECRET='secret')
+    @patch('payments.bale.api_call')
+    def test_test_mode_selects_official_test_token(self, api_call):
+        from payments.bale import create_request, handle_update
+        payment, _ = create_request(self.registration.pk)
+        handle_update({'message': {'chat': {'id': 42}, 'text': '/start ' + payment.bale_payload}})
+        invoice = next(call for call in api_call.call_args_list if call.args[0] == 'sendInvoice')
+        self.assertEqual(invoice.args[1]['provider_token'], 'test-token')

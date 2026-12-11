@@ -1,4 +1,5 @@
 from django.conf import settings
+import hmac
 from django.http import FileResponse, Http404
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiTypes
 from rest_framework import mixins, viewsets, status
@@ -35,7 +36,7 @@ class PaymentConfigurationView(APIView):
         if not configuration.card_enabled and not request.user.is_staff:
             data.update(card_number='', card_holder='', bank_name='', instructions='')
         data['online_enabled'] = bool(settings.PAYMENT_GATEWAY_BACKEND and settings.PAYMENT_CALLBACK_URL)
-        data['bale_configured'] = bool(configuration.bale_enabled and configuration.bale_username and settings.BALE_BOT_TOKEN and settings.BALE_WALLET_TOKEN)
+        data['bale_configured'] = bool(configuration.bale_enabled and configuration.bale_username and settings.BALE_BOT_TOKEN and (settings.BALE_TEST_WALLET_TOKEN if configuration.bale_test_mode else settings.BALE_WALLET_TOKEN) and settings.BALE_WEBHOOK_SECRET)
         data['currency'] = 'IRT'
         return Response(data)
 
@@ -139,7 +140,8 @@ class PaymentViewSet(PrivateResponseMixin, mixins.ListModelMixin, mixins.Retriev
     @action(detail=False, methods=['post'], url_path='bale-webhook', permission_classes=[AllowAny], authentication_classes=[])
     def bale_webhook(self, request):
         secret = settings.BALE_WEBHOOK_SECRET
-        if secret and request.headers.get('X-Bale-Webhook-Secret') != secret:
+        supplied = request.headers.get('X-Bale-Webhook-Secret', '')
+        if not secret or not hmac.compare_digest(supplied, secret):
             return Response({'detail': 'invalid webhook'}, status=status.HTTP_403_FORBIDDEN)
         try:
             bale.handle_update(request.data)

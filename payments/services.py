@@ -8,14 +8,17 @@ from .gateways import get_gateway, GatewayUnavailable
 from .models import Payment, PaymentConfiguration
 
 
-def ensure_payable(registration,allow_correction=False):
+def ensure_payable(registration,allow_correction=False,ignore_payment_id=None):
     if registration.program.requires_initial_approval and registration.review_state not in {'awaiting_receipt', 'needs_correction'}:
         raise ValidationError('تأیید اولیه مدیر برای پرداخت این ثبت‌نام هنوز انجام نشده است.')
     if registration.review_state=='needs_correction' and not allow_correction:
         raise ValidationError('از فرم اصلاح ثبت‌نام برای ارسال موارد مجاز استفاده کنید.')
     if registration.status != Registration.Status.AWAITING_PAYMENT or registration.amount <= 0:
         raise ValidationError('این ثبت‌نام قابل پرداخت نیست.')
-    if registration.payments.filter(status=Payment.Status.PENDING).exists():
+    pending = registration.payments.filter(status=Payment.Status.PENDING)
+    if ignore_payment_id:
+        pending = pending.exclude(pk=ignore_payment_id)
+    if pending.exists():
         raise ValidationError('یک پرداخت در انتظار بررسی دارید.')
 
 

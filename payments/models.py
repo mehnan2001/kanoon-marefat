@@ -75,6 +75,7 @@ class Payment(TimestampedModel):
             models.UniqueConstraint(fields=['registration'], condition=Q(status='pending'), name='one_pending_payment_per_registration'),
             models.UniqueConstraint(fields=['registration'], condition=Q(status='approved'), name='one_approved_payment_per_registration'),
             models.CheckConstraint(condition=Q(amount__gt=0), name='payment_amount_positive'),
+            models.UniqueConstraint(fields=['external_transaction_id'], condition=~Q(external_transaction_id=''), name='unique_bale_external_transaction'),
         ]
 
     def __str__(self):
