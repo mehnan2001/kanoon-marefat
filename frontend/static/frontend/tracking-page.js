@@ -1,5 +1,5 @@
 import { api, storage } from './api.js';
-import { e, fa, icon, money, busy, bindCopy } from './ui.js';
+import { e, fa, icon, money, busy, bindCopy, bindCopyAccessible } from './ui.js';
 import { showFormError, clearFieldErrors, fieldError } from './form-feedback.js';
 import { normalizeDigits } from './ui.js';
 import { navigate } from './router.js';
@@ -35,7 +35,7 @@ export function otpTrackPage() {
 
       </section></div></div>`,
     bind(root) {
-      bindCopy(root);
+      bindCopyAccessible(root);
       const statusForm=root.querySelector('#public-status-form'),request=root.querySelector('#otp-request-form'),verify=root.querySelector('#otp-verify-form');
       const editMobile=root.querySelector('#otp-edit-mobile');
       const result=root.querySelector('#tracking-result'),resend=root.querySelector('#otp-resend'),back=root.querySelector('#otp-back'),counter=root.querySelector('#otp-countdown');
@@ -48,7 +48,13 @@ export function otpTrackPage() {
         const minutes=Math.floor(seconds/60), remainder=seconds%60;
         counter.textContent=seconds ? `امکان ارسال کد تا ${fa(minutes)} دقیقه و ${fa(remainder)} ثانیه دیگر` : '';
       }
-      const interval=setInterval(()=>{tick();updateRegistrationDeadline();},1000);
+      function formatRemaining(seconds) {
+        const parts=[]; const days=Math.floor(seconds/86400), hours=Math.floor(seconds%86400/3600), minutes=Math.floor(seconds%3600/60), secs=seconds%60;
+        if(days) parts.push(`${fa(days)} روز`); if(hours) parts.push(`${fa(hours)} ساعت`); if(minutes) parts.push(`${fa(minutes)} دقیقه`); if(secs || !parts.length) parts.push(`${fa(secs)} ثانیه`);
+        return `زمان باقی‌مانده: ${parts.join('، ')}`;
+      }
+      function updateRegistrationDeadlineClean(){root.querySelectorAll('[data-registration-deadline]').forEach(node=>{const left=Math.max(0,Math.ceil((statusDeadline-Date.now())/1000));node.textContent=left ? formatRemaining(left) : 'مهلت به پایان رسیده است؛ وضعیت را دوباره بررسی کنید.';});}
+      const interval=setInterval(()=>{tick();updateRegistrationDeadlineClean();},1000);
       function updateRegistrationDeadline(){root.querySelectorAll('[data-registration-deadline]').forEach(node=>{const left=Math.max(0,Math.ceil((statusDeadline-Date.now())/1000));node.textContent=left ? `زمان باقی‌مانده: ${fa(Math.floor(left/86400))} روز، ${fa(Math.floor(left%86400/3600))} ساعت، ${fa(Math.floor(left%3600/60))} دقیقه و ${fa(left%60)} ثانیه` : 'مهلت به پایان رسیده است؛ وضعیت را دوباره بررسی کنید.';});}
       async function showStatus(data) {
         summary=data;
@@ -87,13 +93,13 @@ export function otpTrackPage() {
             if(guestBale) guestBale.addEventListener('click',async()=>{guestBale.disabled=true;try{const response=await api('payments/bale-start/',{method:'POST',data:{guest_grant:data.bale_guest_grant}});const target=new URL(response.redirect_url);if(target.protocol!=='https:')throw new Error('لینک بله معتبر نیست.');location.assign(target.href);}catch(error){guestBale.disabled=false;showFormError(result,error);}});
           }
         }
-        if(statusDeadline){result.insertAdjacentHTML('beforeend','<p class="tracking-deadline" data-registration-deadline></p>');updateRegistrationDeadline();}
+        if(statusDeadline){result.insertAdjacentHTML('beforeend','<p class="tracking-deadline" data-registration-deadline></p>');updateRegistrationDeadlineClean();}
         const receiptAction=result.querySelector('[data-tracking-action="receipt"]');
         if(receiptAction){receiptAction.classList.add('button-wide');receiptAction.firstChild.textContent='پرداخت و ارسال رسید ';}
         if(pending.created && pending.tracking_code===activeCode) {
           result.insertAdjacentHTML('beforeend',`<div class="tracking-reference"><span class="small-label">کد پیگیری ثبت‌نام</span><strong class="tracking-code" dir="ltr">${e(activeCode)}</strong><button class="button button-outline button-small" type="button" data-copy="${e(activeCode)}">کپی کد پیگیری</button><p class="hint">کد پیگیری را نزد خود نگه دارید؛ بازیابی آن امکان‌پذیر نیست</p></div>`);
           if(pending.program) result.insertAdjacentHTML('beforeend',`<div class="register-another"><p>${data.state==='awaiting_receipt' ? 'ابتدا پرداخت این شرکت‌کننده را تکمیل کنید و کد پیگیری او را نگه دارید.' : 'برای شرکت‌کننده بعدی، یک فرم مستقل باز می‌شود.'}</p><a class="button button-outline" href="/programs/${encodeURIComponent(pending.program)}/register/?new=1">ثبت‌نام فرد دیگر در همین برنامه</a></div>`);
-          bindCopy(result);
+          bindCopyAccessible(result);
         }
         result.insertAdjacentHTML('beforeend','<button type="button" class="text-link tracking-new-search" data-new-search>پیگیری ثبت‌نام دیگر</button>');
         statusForm.hidden=true;root.querySelector('.tracking-form-intro').hidden=true;
@@ -105,7 +111,7 @@ export function otpTrackPage() {
         if(disposed || activeCode!==code || summary?.state!=='awaiting_receipt' || !settings?.card_enabled) return;
         const actions=result.querySelector('.inline-actions');if(!actions) return;
         actions.insertAdjacentHTML('beforebegin',`<section class="creation-payment"><span class="registration-pill">در انتظار پرداخت و ارسال رسید</span><div class="price">${money(pending.amount)}</div><div class="creation-bank"><span>شماره کارت مقصد</span><strong dir="ltr">${e(settings.card_number.replace(/(\d{4})(?=\d)/g,'$1 '))}</strong><p>${e(settings.card_holder)} · ${e(settings.bank_name)}</p><button type="button" class="button button-outline button-small" data-copy="${e(settings.card_number)}">کپی شماره کارت</button></div>${settings.instructions ? `<p>${e(settings.instructions)}</p>` : ''}<p class="hint">پس از پرداخت، رسید را ارسال کنید. ثبت‌نام پس از بررسی مسئول کانون نهایی می‌شود.</p></section>`);
-        bindCopy(result.querySelector('.creation-payment'));
+        bindCopyAccessible(result.querySelector('.creation-payment'));
       }
       async function lookup() {
         if(looking) return;
