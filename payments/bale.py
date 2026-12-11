@@ -1,5 +1,6 @@
 """Server-side Bale wallet integration; no webhook is trusted as payment proof."""
 import json
+import re
 import secrets
 from datetime import timedelta
 from decimal import Decimal
@@ -65,7 +66,7 @@ def api_call(method, payload):
 
 
 def send_message(chat_id, text):
-    return api_call('sendMessage', {'chat_id': chat_id, 'text': text})
+    return api_call('sendMessage', {'chat_id': chat_id, 'text': text, 'parse_mode': 'HTML'})
 
 
 def bale_confirmation_text(payment):
@@ -78,6 +79,96 @@ def bale_confirmation_text(payment):
             f'مبلغ پرداخت‌شده: {payment.amount} تومان\n'
             f'کد پیگیری: {registration.tracking_code}\n'
             f'ثبت‌نام شما نهایی شد.')
+
+
+ORG_NAME = '\\u0645\\u0633\\u062c\\062f\\u0627\\u0644\\u0645\\u0647\\062f\\06cc (\\u0639\\u062c)'
+TEST_PREFIX = '\\u0622\\u0632\\u0645\\0627\\06cc\\0634\\06cc | '
+
+
+def fa_digits(value):
+    return str(value).translate(str.maketrans('0123456789', '\u06f0\u06f1\u06f2\u06f3\u06f4\u06f5\u06f6\u06f7\u06f8\u06f9'))
+
+
+def format_toman(value):
+    return fa_digits(f'{int(Decimal(value)):,}'.replace(',', '\u066c'))
+
+
+def escape_html(value):
+    from html import escape
+    return escape(str(value), quote=False)
+
+
+def is_test_mode():
+    config = PaymentConfiguration.objects.filter(pk=1).first()
+    return bool(config and config.bale_test_mode)
+
+
+def bale_message(kind, **values):
+    test = TEST_PREFIX if is_test_mode() and kind in {'invoice_sent', 'waiting', 'financial_review', 'success'} else ''
+    messages = {
+        'welcome': f'👋 <b>{ORG_NAME} | پرداخت امن</b>\\n\\nبرای شروع پرداخت، از لینک پرداخت سایت استفاده کنید.\\n\\n🕌 {ORG_NAME}',
+        'invalid': f'⚠️ <b>درخواست پرداخت معتبر نیست</b>\\n\\nاین درخواست منقضی یا نامعتبر است. لطفاً از سایت درخواست جدیدی ایجاد کنید.\\n\\n🕌 {ORG_NAME}',
+        'already_paid': f'✅ <b>ثبت‌نام قبلاً نهایی شده است</b>\\n\\nاین ثبت‌نام پرداخت شده و نیازی به پرداخت دوباره ندارد.\\n\\n🕌 {ORG_NAME}',
+        'not_payable': f'ℹ️ <b>امکان پرداخت وجود ندارد</b>\\n\\nوضعیت این ثبت‌نام اجازه پرداخت جدید نمی‌دهد.\\n\\n🕌 {ORG_NAME}',
+        'invoice_sent': f'🧾 <b>صورتحساب پرداخت ارسال شد</b>\\n\\nلطفاً صورتحساب را بررسی و پرداخت را تکمیل کنید. نتیجه پس از استعلام معتبر اعلام می‌شود.\\n\\n🕌 {ORG_NAME}',
+        'waiting': f'⏳ <b>پرداخت دریافت شد؛ در حال بررسی</b>\\n\\nپرداخت شما دریافت شده و نتیجه تراکنش در حال استعلام است. لطفاً کمی بعد وضعیت ثبت‌نام را بررسی کنید.\\n\\n🕌 {ORG_NAME}',
+        'financial_review': f'🔎 <b>پرداخت نیازمند بررسی مالی است</b>\\n\\nاطلاعات تراکنش حفظ شده و مسئول مالی آن را بررسی می‌کند.\\n\\n🕌 {ORG_NAME}',
+        'success': (f'✅ <b>پرداخت موفق | ثبت‌نام قطعی شد</b>\\n\\n'
+                    f'{escape_html(values.get("full_name") or "ثبت‌نام‌کننده")} عزیز، ثبت‌نام شما با موفقیت نهایی شد. 🌹\\n\\n'
+                    f'━━━━━━━━━━━━━━\\n\\n📌 <b>برنامه:</b> {escape_html(values["program"])}\\n\\n'
+                    f'💰 <b>مبلغ پرداختی:</b> {format_toman(values["amount"])} تومان\\n\\n'
+                    f'🔖 <b>کد پیگیری:</b> {fa_digits(values["code"])}\\n\\n'
+                    f'━━━━━━━━━━━━━━\\n\\nدیگر نیازی به ارسال رسید پرداخت نیست.\\n\\nمشتاق دیدار شما هستیم. 💚\\n\\n🕌 {ORG_NAME}')
+    }
+    text = test + messages[kind]
+    text = text.replace('\\n', '\n')
+    return re.sub(r'\\(u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})',
+                  lambda match: chr(int(match.group(1)[1:], 16)), text)
+
+
+ORG_NAME = '\u0645\u0633\u062c\u062f\u0627\u0644\u0645\u0647\u062f\u06cc (\u0639\u062c)'
+TEST_PREFIX = '\u0622\u0632\u0645\u0627\u06cc\u0634\u06cc | '
+
+
+def bale_message(kind, **values):
+    test = TEST_PREFIX if is_test_mode() and kind in {'invoice_sent', 'waiting', 'financial_review', 'success'} else ''
+    full_name = values.get('full_name') or '\u062b\u062b\u062a\u200c\u0646\u0627\u0645\u200c\u06a9\u0646\u0646\u062f\u0647'
+    program = values.get('program') or ''
+    amount = values.get('amount') or 0
+    code = values.get('code') or ''
+    values.setdefault('program', program)
+    values.setdefault('amount', amount)
+    values.setdefault('code', code)
+    messages = {
+        'welcome': f'\U0001f44b <b>{ORG_NAME} | \u067e\u0631\u062f\u0627\u062e\u062a \u0627\u0645\u0646</b>\\n\\n\u0628\u0631\u0627\u06cc \u0634\u0631\u0648\u0639 \u067e\u0631\u062f\u0627\u062e\u062a\u060c \u0627\u0632 \u0644\u06cc\u0646\u06a9 \u067e\u0631\u062f\u0627\u062e\u062a \u0633\u0627\06cc\u062a \u0627\u0633\u062a\u0641\u0627\u062f\u0647 \u06a9\u0646\u06cc\u062f.\\n\\n\U0001f54c {ORG_NAME}',
+        'invalid': f'\u26a0\ufe0f <b>\u062f\u0631\u062e\u0648\u0627\u0633\u062a \u067e\u0631\u062f\u0627\u062e\u062a \u0645\u0639\u062a\u0628\u0631 \u0646\u06cc\u0633\u062a</b>\\n\\n\u0627\u06cc\u0646 \u062f\u0631\u062e\u0648\u0627\u0633\u062a \u0645\u0646\u0642\u0636\u06cc \u06cc\u0627 \u0646\u0627\u0645\u0639\u062a\u0628\u0631 \u0627\u0633\u062a.\\n\\n\U0001f54c {ORG_NAME}',
+        'already_paid': f'\u2705 <b>\u062b\u0628\u062a\u200c\u0646\u0627\u0645 \u0642\u0628\u0644\u0627\u064b \u0646\u0647\u0627\u06cc\u06cc \u0634\u062f\u0647 \u0627\u0633\u062a</b>\\n\\n\u0646\u06cc\u0627\u0632\u06cc \u0628\u0647 \u067e\u0631\u062f\u0627\u062e\u062a \u062f\u0648\u0628\u0627\u0631\u0647 \u0646\u062f\u0627\u0631\u062f.\\n\\n\U0001f54c {ORG_NAME}',
+        'not_payable': f'\u2139\ufe0f <b>\u0627\u0645\u06a9\u0627\u0646 \u067e\u0631\u062f\u0627\u062e\u062a \u0648\u062c\u0648\u062f \u0646\u062f\u0627\u0631\u062f</b>\\n\\n\u0648\u0636\u0639\u06cc\u062a \u062b\u0628\u062a\u200c\u0646\u0627\u0645 \u0627\u062c\u0627\u0632\u0647 \u067e\u0631\u062f\u0627\u062e\u062a \u062c\u062f\u06cc\u062f \u0646\u0645\u06cc\u200c\u062f\u0647\u062f.\\n\\n\U0001f54c {ORG_NAME}',
+        'invoice_sent': f'\U0001f9fe <b>\u0635\u0648\u0631\u062a\u062d\u0633\u0627\u0628 \u0627\u0631\u0633\u0627\u0644 \u0634\u062f</b>\\n\\n\u0644\u0637\u0641\u0627\u064b \u067e\u0631\u062f\u0627\u062e\u062a \u0631\u0627 \u062a\u06a9\u0645\u06cc\u0644 \u06a9\u0646\u06cc\u062f.\\n\\n\U0001f54c {ORG_NAME}',
+        'waiting': f'\u23f3 <b>\u067e\u0631\u062f\u0627\u062e\u062a \u062f\u0631 \u062d\u0627\u0644 \u0627\u0633\u062a\u0639\u0644\u0627\u0645</b>\\n\\n\u0646\u062a\u06cc\u062c\u0647 \u062a\u0631\u0627\u06a9\u0646\u0634 \u0628\u0631\u0631\u0633\u06cc \u0645\u06cc\u200c\u0634\u0648\u062f.\\n\\n\U0001f54c {ORG_NAME}',
+        'financial_review': f'\U0001f50e <b>\u067e\u0631\u062f\u0627\u062e\u062a \u0646\u06cc\u0627\u0632\u0645\u0646\u062f \u0628\u0631\u0631\u0633\u06cc \u0645\u0627\u0644\u06cc</b>\\n\\n\u0627\u0637\u0644\u0627\u0639\u0627\u062a \u062a\u0631\u0627\u06a9\u0646\u0634 \u062d\u0641\u0638 \u0634\u062f\u0647 \u0627\u0633\u062a.\\n\\n\U0001f54c {ORG_NAME}',
+        'success': (f'\u2705 <b>\u067e\u0631\u062f\u0627\u062e\u062a \u0645\u0648\u0641\u0642 | \u062b\u0628\u062a\u200c\u0646\u0627\u0645 \u0642\u0637\u0639\u06cc \u0634\u062f</b>\\n\\n'
+                    f'{escape_html(full_name)} \u0639\u0632\u06cc\u0632\u060c \u062b\u062b\u062a\u200c\u0646\u0627\u0645 \u0634\u0645\u0627 \u0646\u0647\u0627\u06cc\u06cc \u0634\u062f. \U0001f339\\n\\n━━━━━━━━━━━━━━\\n\\n'
+                    f'\U0001f4cc <b>\u0628\u0631\u0646\u0627\u0645\u0647:</b> {escape_html(values["program"])}\\n\\n\U0001f4b0 <b>\u0645\u0628\u0644\u063a:</b> {format_toman(values["amount"])} \u062a\u0648\u0645\u0627\u0646\\n\\n\U0001f516 <b>\u06a9\u062f \u067e\u06cc\u06af\u06cc\u0631\u06cc:</b> {fa_digits(values["code"])}\\n\\n━━━━━━━━━━━━━━\\n\\n\u062f\u06cc\u06af\u0631 \u0646\u06cc\u0627\u0632\u06cc \u0628\u0647 \u0627\u0631\u0633\u0627\u0644 \u0631\u0633\u06cc\u062f \u0646\u06cc\u0633\u062a.\\n\\n\U0001f54c {ORG_NAME}')
+    }
+    text = test + messages[kind]
+    text = text.replace('\\n', '\n')
+    return re.sub(r'\\(u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})',
+                  lambda match: chr(int(match.group(1)[1:], 16)), text)
+
+
+def bale_sms_text(payment):
+    registration = payment.registration
+    prefix = TEST_PREFIX if is_test_mode() else ''
+    return (f'{prefix}{registration.full_name or "ثبت‌نام‌کننده"} عزیز، پرداخت شما بابت '
+            f'{registration.program.title} با موفقیت تأیید شد و ثبت‌نام شما نهایی گردید.\\n'
+            f'کد پیگیری: {registration.tracking_code}\\n{ORG_NAME}').replace('\\n', '\n')
+
+
+def bale_confirmation_text(payment):
+    return bale_message('success', full_name=payment.registration.full_name,
+                        program=payment.registration.program.title,
+                        amount=payment.amount, code=payment.registration.tracking_code)
 
 
 def send_bale_confirmation(payment_id, retry=False):
@@ -102,7 +193,7 @@ def send_bale_confirmation(payment_id, retry=False):
         url = public_tracking_url()
         if url:
             markup = {'inline_keyboard': [[{'text': 'مشاهده وضعیت ثبت‌نام', 'url': url}]]}
-        payload = {'chat_id': chat_id, 'text': bale_confirmation_text(payment)}
+        payload = {'chat_id': chat_id, 'text': bale_confirmation_text(payment), 'parse_mode': 'HTML'}
         if markup:
             payload['reply_markup'] = markup
         api_call('sendMessage', payload)
@@ -125,6 +216,36 @@ def start_payload(update):
 
 
 def send_invoice_for_start(update):
+    message, payload = start_payload(update)
+    chat_id = (message.get('chat') or {}).get('id')
+    if not payload:
+        send_message(chat_id, bale_message('welcome'))
+        return
+    payment = Payment.objects.select_related('registration__program').filter(
+        bale_payload=payload, method=Payment.Method.BALE).first()
+    config = configured()
+    if not payment or not config or payment.status != Payment.Status.PENDING or not payment.expires_at or payment.expires_at <= timezone.now():
+        send_message(chat_id, bale_message('invalid'))
+        return
+    try:
+        ensure_payable(payment.registration, ignore_payment_id=payment.pk)
+    except ValidationError:
+        send_message(chat_id, bale_message('not_payable'))
+        return
+    if payment.bale_invoice_id:
+        send_message(chat_id, bale_message('invoice_sent'))
+        return
+    title = payment.registration.program.title[:32]
+    result = api_call('sendInvoice', {'chat_id': chat_id, 'title': title,
+        'description': f'\u067e\u0631\u062f\u0627\u062e\u062a \u062b\u0628\u062a\u200c\u0646\u0627\u0645 {title}'[:255], 'payload': payment.bale_payload,
+        'provider_token': wallet_token(config), 'currency': 'IRR',
+        'prices': [{'label': title, 'amount': rial_amount(payment.amount)}]})
+    invoice_id = (result or {}).get('message_id') if isinstance(result, dict) else None
+    if invoice_id is not None:
+        payment.bale_invoice_id = str(invoice_id)
+        payment.save(update_fields=['bale_invoice_id', 'updated_at'])
+    send_message(chat_id, bale_message('invoice_sent'))
+    return
     message, payload = start_payload(update)
     chat_id = (message.get('chat') or {}).get('id')
     if not payload:
@@ -186,7 +307,11 @@ def finalize_verified_payment(payment, inquiry, successful, message):
         from registrations.notifications import approval_key, queue_notification
         config = PaymentConfiguration.objects.filter(pk=1).first()
         if config and config.bale_test_mode:
-            payment.sms_notification_status = 'skipped_test_mode'
+            if settings.BALE_TEST_SMS_ENABLED and settings.DEBUG and getattr(settings, 'DJANGO_ENV', 'development') == 'development':
+                queue_notification(registration, f'bale-approved-sms:{payment.pk}', 'approved', text_override=bale_sms_text(payment))
+                payment.sms_notification_status = 'queued_test_mode'
+            else:
+                payment.sms_notification_status = 'skipped_test_mode'
         else:
             queue_notification(registration, approval_key(registration), 'approved')
             payment.sms_notification_status = 'queued'

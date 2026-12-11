@@ -74,11 +74,11 @@ def approval_key(registration):
     return 'approved:'+(resubmission or 'initial')
 
 
-def queue_notification(registration,event_key,kind):
+def queue_notification(registration,event_key,kind,text_override=None):
     try: mobile=normalize_mobile(registration.phone)
     except ValueError: mobile=''
     row,created=RegistrationNotification.objects.get_or_create(registration=registration,event_key=event_key,
-        defaults={'kind':kind,'mobile':mobile,'text':notification_text(registration, kind),
+        defaults={'kind':kind,'mobile':mobile,'text':text_override or notification_text(registration, kind),
                   'status':'pending' if mobile else 'skipped','error_code':'' if mobile else 'invalid_mobile'})
     if created and mobile:
         transaction.on_commit(lambda:deliver(row.pk),robust=True)

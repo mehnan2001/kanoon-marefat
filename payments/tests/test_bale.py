@@ -114,7 +114,7 @@ class BalePaymentTests(MediaAPITestCase):
         queue_notification.assert_called_once()
         message_call = api_call.call_args_list[-1]
         self.assertEqual(message_call.args[0], 'sendMessage')
-        self.assertIn(self.registration.tracking_code, message_call.args[1]['text'])
+        self.assertIn(self.registration.tracking_code.translate(str.maketrans('0123456789', '۰۱۲۳۴۵۶۷۸۹')), message_call.args[1]['text'])
         self.assertIn('reply_markup', message_call.args[1])
 
     @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='real-token-not-used', BALE_WEBHOOK_SECRET='secret')
@@ -137,7 +137,7 @@ class BalePaymentTests(MediaAPITestCase):
             method=Payment.Method.BALE, status=Payment.Status.APPROVED,
             provider_data={'chat_id': 42}, bale_notification_status='pending', sms_notification_status='skipped_test_mode')
         self.assertTrue(send_bale_confirmation(payment.pk))
-        self.assertIn('[آزمایشی]', api_call.call_args.args[1]['text'])
+        self.assertIn('آزمایشی', api_call.call_args.args[1]['text'])
 
     @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='real-token-not-used', BALE_WEBHOOK_SECRET='secret')
     @patch('registrations.notifications.queue_notification')
