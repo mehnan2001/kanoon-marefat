@@ -49,6 +49,22 @@ class PaymentConfigurationView(APIView):
         return Response(serializer.data)
 
 
+class BaleWebhookView(APIView):
+    """Bale's documented setWebhook accepts only a URL, so authenticate in it."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request, webhook_secret):
+        configured_secret = settings.BALE_WEBHOOK_SECRET
+        if not configured_secret or not webhook_secret or not hmac.compare_digest(webhook_secret, configured_secret):
+            return Response({'detail': 'invalid webhook'}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            bale.handle_update(request.data)
+        except Exception:
+            return Response({'detail': 'webhook processing failed'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response({'ok': True})
+
+
 class PaymentViewSet(PrivateResponseMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     def get_throttles(self):
         if not self.request.user.is_authenticated:
@@ -136,18 +152,6 @@ class PaymentViewSet(PrivateResponseMixin, mixins.ListModelMixin, mixins.Retriev
         check_registration_access(request, registration)
         payment, redirect_url = bale.create_request(registration.pk)
         return Response({'payment': payment.pk, 'redirect_url': redirect_url, 'expires_at': payment.expires_at}, status=status.HTTP_201_CREATED)
-
-    @action(detail=False, methods=['post'], url_path='bale-webhook', permission_classes=[AllowAny], authentication_classes=[])
-    def bale_webhook(self, request):
-        secret = settings.BALE_WEBHOOK_SECRET
-        supplied = request.headers.get('X-Bale-Webhook-Secret', '')
-        if not secret or not hmac.compare_digest(supplied, secret):
-            return Response({'detail': 'invalid webhook'}, status=status.HTTP_403_FORBIDDEN)
-        try:
-            bale.handle_update(request.data)
-        except Exception:
-            return Response({'detail': 'webhook processing failed'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        return Response({'ok': True})
 
     @action(detail=True, methods=['post'], url_path='bale-inquire', permission_classes=[IsAdminUser])
     def bale_inquire(self, request, pk=None):

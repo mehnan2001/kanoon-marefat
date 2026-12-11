@@ -11,6 +11,7 @@ from payments.models import Payment, PaymentConfiguration
 
 
 class BalePaymentTests(MediaAPITestCase):
+    webhook_url = lambda self, secret='secret': reverse('payment-bale-webhook', kwargs={'webhook_secret': secret})
     def setUp(self):
         super().setUp()
         program = Program.objects.create(title='Bale Camp', description='Text', kind='camp', status='published', registration_open=True, price=350000)
@@ -53,8 +54,8 @@ class BalePaymentTests(MediaAPITestCase):
     def test_webhook_rejects_without_secret_and_mismatch(self, api_call):
         payment, _ = __import__('payments.bale', fromlist=['create_request']).create_request(self.registration.pk)
         update = {'message': {'successful_payment': {'invoice_payload': payment.bale_payload}}}
-        self.assertEqual(self.client.post(reverse('payment-bale-webhook'), update, format='json').status_code, 403)
-        self.assertEqual(self.client.post(reverse('payment-bale-webhook'), update, format='json', HTTP_X_BALE_WEBHOOK_SECRET='bad').status_code, 403)
+        self.assertEqual(self.client.post('/api/v1/payments/bale-webhook/', update, format='json').status_code, 405)
+        self.assertEqual(self.client.post(self.webhook_url('bad'), update, format='json').status_code, 403)
         api_call.assert_not_called()
 
     @override_settings(BALE_BOT_TOKEN='bot-token', BALE_WALLET_TOKEN='real-token-not-used', BALE_WEBHOOK_SECRET='secret')
@@ -63,7 +64,7 @@ class BalePaymentTests(MediaAPITestCase):
         payment, _ = __import__('payments.bale', fromlist=['create_request']).create_request(self.registration.pk)
         update = {'message': {'successful_payment': {'currency': 'IRR', 'total_amount': 3500000, 'invoice_payload': payment.bale_payload, 'telegram_payment_charge_id': 'tx-1', 'provider_payment_charge_id': 'ref-1'}, 'from': {'id': 42}}}
         api_call.side_effect = [RuntimeError('timeout')]
-        response = self.client.post(reverse('payment-bale-webhook'), update, format='json', HTTP_X_BALE_WEBHOOK_SECRET='secret')
+        response = self.client.post(self.webhook_url(), update, format='json')
         payment.refresh_from_db(); self.registration.refresh_from_db()
         self.assertEqual(response.status_code, 200)
         self.assertEqual(payment.status, Payment.Status.PENDING)
