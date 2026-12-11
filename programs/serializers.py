@@ -4,6 +4,7 @@ from django.utils import timezone
 
 from .models import Program, FormField
 from core.validators import validate_upload
+from core.image_optimization import OptimizedImageField
 
 
 class AgeCheckSerializer(serializers.Serializer):
@@ -83,7 +84,7 @@ class ProgramSerializer(serializers.ModelSerializer):
     remaining_capacity = serializers.SerializerMethodField()
     registration_state = serializers.SerializerMethodField()
     is_nearest_upcoming = serializers.SerializerMethodField()
-    poster = serializers.ImageField(required=False, allow_null=True, validators=[validate_upload])
+    poster = OptimizedImageField(required=False, allow_null=True, validators=[validate_upload])
     fields = FormFieldSerializer(many=True, read_only=True)
 
     def get_active_registration_count(self, obj) -> int:
