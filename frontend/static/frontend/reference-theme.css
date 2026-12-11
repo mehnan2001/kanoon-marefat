@@ -556,6 +556,15 @@ body { background:var(--paper); line-height:1.9; }
 .creation-payment{margin-top:24px;padding:22px;background:#f8f6f1;border:1px solid #e6dcc6;border-radius:16px;text-align:start}.creation-payment .price{margin:16px 0;font-size:1.8rem;color:#064b45}.creation-bank{background:linear-gradient(130deg,#123c4a,#064b45);border-radius:14px;padding:22px;color:white}.creation-bank>span{font-size:.88rem;color:#dfebdf}.creation-bank>strong{display:block;font-size:clamp(1.15rem,4vw,1.55rem);letter-spacing:.06em;margin-top:12px;white-space:nowrap}.tracking-main .creation-bank p{color:#e0e9e6;font-size:.9rem}.creation-bank .button{background:#fff;color:#064b45;border-color:#fff}.tracking-main .creation-payment .hint{font-size:.9rem;margin-bottom:0}.register-another{border-top:1px solid #e6e5dc;margin-top:24px;padding-top:18px;text-align:start}.register-another p{font-size:.87rem!important;color:#647572;line-height:1.9}.register-another .button{font-size:.88rem!important;width:100%;white-space:normal;text-align:center;margin-top:10px}.registration-status-page .outcome-card{padding:30px}.registration-status-page .payment-action{box-shadow:0 12px 32px #123c4a09}.registration-status-page .payment-action-heading .price{font-size:1.75rem}.registration-status-page .tracking-reference{font-size:.95rem}
 @media(max-width:600px){.otp-tools{justify-content:center;gap:12px}.creation-payment{padding:18px}.creation-bank{padding:18px}.registration-status-page .outcome-card{padding:22px;flex-direction:column}.registration-status-page .outcome-card h2{font-size:1.35rem}.registration-status-page .payment-action-heading .price{font-size:1.55rem}}
 
+/* Keep the public payment choices inside the narrow tracking card. */
+@media(max-width:600px){
+  .tracking-page,.tracking-page .tracking-workspace,.tracking-page .tracking-main{width:100%;max-width:100%;min-width:0}
+  .tracking-main .payment-method-card{min-width:0;max-width:100%;width:100%;padding:14px;gap:10px}
+  .tracking-main .payment-method-card .button{min-width:0;white-space:normal}
+  .tracking-main .payment-method-card-bank .creation-bank .button{width:100%;min-width:0}
+  .tracking-main .payment-method-card-bank .creation-bank strong{font-size:clamp(.9rem,6vw,1.12rem);letter-spacing:.02em;line-height:1.7;white-space:normal;overflow-wrap:anywhere;word-break:break-all}
+}
+
 /* Internal public pages: keep narrow layouts inside their cards. */
 .article-body table,
 .article-body pre,
