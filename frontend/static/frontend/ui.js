@@ -11,6 +11,7 @@ const paths = {
   check: "m5 12 4 4L19 6",
   shield: "m12 2 9 4v6c0 6-9 10-9 10S3 18 3 12V6Zm-5 10 4 4 6-7",
   file: "M14 2H5v20h14V7Zm0 0v5h5M8 12h8m-8 4h8",
+  card: "M3 6h18v12H3Zm0 4h18M7 15h4",
   leaf: "M20 3C8 2 2 8 5 16c7 7 17-1 15-13ZM4 21 16 8",
 };
 export const icon = (name) =>
