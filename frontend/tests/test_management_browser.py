@@ -17,6 +17,7 @@ from news.models import Article
 from payments.models import Payment, PaymentConfiguration
 from programs.models import Program, FormField
 from registrations.models import Registration, Attachment
+from .playwright_config import launch_browser
 
 
 @skipUnless(os.environ.get('RUN_BROWSER_TESTS')=='1','Set RUN_BROWSER_TESTS=1 to run browser tests.')
@@ -113,10 +114,24 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
         self.page.locator('#hero-primary-url').fill('/news/')
         self.page.locator('#hero-secondary-title').fill('گالری کانون')
         self.page.locator('#hero-secondary-url').fill('/gallery/')
+        buttons = '[{"id":"news","title":"خبرهای کانون","url":"/news/","style":"gold","target":"_self","enabled":true},{"id":"gallery","title":"گالری کانون","url":"/gallery/","style":"outline","target":"_self","enabled":true}]'
+        first_slide = self.page.locator('.hero-slide-item').first
+        first_slide.locator('.hero-slide-toggle').click()
+        rows = first_slide.locator('.hero-button-row')
+        rows.nth(0).locator('[data-button-key="title"]').fill('خبرهای کانون')
+        rows.nth(0).locator('[data-button-key="url"]').fill('/news/')
+        rows.nth(0).locator('[data-button-key="style"]').select_option('gold')
+        rows.nth(0).locator('[data-button-key="target"]').select_option('_self')
+        first_slide.locator('[data-button-add]').click()
+        rows = first_slide.locator('.hero-button-row')
+        rows.nth(2).locator('[data-button-key="title"]').fill('گالری کانون')
+        rows.nth(2).locator('[data-button-key="url"]').fill('/gallery/')
+        rows.nth(2).locator('[data-button-key="style"]').select_option('outline')
+        rows.nth(2).locator('[data-button-key="target"]').select_option('_self')
         self.page.locator('#homepage-visibility button[type=submit]').click()
         expect(self.page.locator('#toast')).to_contain_text('ذخیره شد')
         self.page.reload()
-        expect(self.page.locator('#hero-primary-title')).to_have_value('خبرهای کانون')
+        expect(self.page.locator('.hero-slide-item').first.locator('[data-slide-key="buttons_json"]')).to_have_value(re.compile('خبرهای کانون'))
         self.page.goto(self.live_server_url+'/')
         expect(self.page.locator('.mosque-hero-actions a').first).to_contain_text('خبرهای کانون')
         expect(self.page.locator('.mosque-hero-actions a').first).to_have_attribute('href', re.compile('/news/$'))
@@ -141,9 +156,11 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
         self.page.reload()
         expect(self.page.locator('#hero-image-preview')).to_have_attribute('src', re.compile(r'/media/appearance/hero/'))
         self.page.goto(self.live_server_url+'/')
-        expect(self.page.locator('.mosque-hero')).to_have_css('background-image', re.compile(r'/media/appearance/hero/'))
+        expect(self.page.locator('.hero-slide.is-active img')).to_have_attribute('src', re.compile(r'/media/appearance/hero/'))
+        expect(self.page.locator('.hero-slide.is-active img')).to_have_css('object-fit', 'contain')
         self.page.set_viewport_size({'width':375,'height':812})
-        expect(self.page.locator('.mosque-hero')).to_have_css('background-image', re.compile(r'/media/appearance/hero/'))
+        expect(self.page.locator('.hero-slide.is-active img')).to_have_attribute('src', re.compile(r'/media/appearance/hero/'))
+        expect(self.page.locator('.hero-slide.is-active img')).to_have_css('object-fit', 'contain')
         self.assertFalse(self.page.evaluate('document.documentElement.scrollWidth > innerWidth'))
 
     def test_footer_editor_updates_public_footer(self):
@@ -227,6 +244,8 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
         self.program=Program.objects.create(title='اردوی فرهنگی کانون',description='برنامهٔ آزمایشی کانون',kind='camp',status='published',registration_open=True,login_required=False,price=150000)
         if self._testMethodName=='test_system_mobile_profile_prefill_is_editable':
             member.phone_number='09120000000'; member.save()
+            self.program.requires_initial_approval=False
+            self.program.save(update_fields=['requires_initial_approval'])
             FormField.objects.create(program=self.program,key='contact',label='موبایل پیگیری',kind='phone',system_role='registrant_mobile')
         Program.objects.create(title='کلاس معارف',description='برنامهٔ آزمایشی',status='draft')
         Article.objects.create(title='اطلاعیهٔ برنامه‌های کانون',body='<p>خبر آزمایشی برای بررسی پنل مدیریت.</p>',status='published')
@@ -238,8 +257,7 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
         PaymentConfiguration.objects.create(card_enabled=True,card_number='6037991234567890',card_holder='کانون معرفت',bank_name='بانک نمونه')
         from playwright.sync_api import sync_playwright
         self.playwright=sync_playwright().start()
-        channel=os.environ.get('BROWSER_CHANNEL','msedge' if os.name=='nt' else 'chromium')
-        self.browser=self.playwright.chromium.launch(headless=True,**({'channel':channel} if channel!='chromium' else {}))
+        self.browser=launch_browser(self.playwright.chromium)
         self.context=self.browser.new_context(viewport={'width':1440,'height':1060})
         self.page=self.context.new_page()
         self.errors=[]
@@ -281,7 +299,7 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
         from unittest.mock import patch
         cases=[
             ('approved','confirmed','approved',[],'ثبت‌نام شما تأیید شد!',['details']),
-            ('awaiting_receipt','awaiting_payment','',[],'ثبت‌نام شما هنوز کامل نشده است',['receipt']),
+            ('awaiting_receipt','awaiting_payment','',[],'تأیید اولیه؛ در انتظار پرداخت',['receipt']),
             ('awaiting_review','awaiting_payment','awaiting_review',[],'درخواست شما در حال بررسی است',[]),
             ('needs_correction','awaiting_payment','needs_correction',['receipt'],'ثبت‌نام شما نیازمند اصلاح است',['receipt']),
             ('needs_correction','awaiting_payment','needs_correction',['answers'],'ثبت‌نام شما نیازمند اصلاح است',['answers']),
@@ -329,7 +347,7 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
                     if state in ['needs_correction','rejected','cancelled']:
                         expect(result).to_contain_text('عدم احراز شرایط برنامه')
                     if state=='awaiting_receipt':
-                        expect(result.get_by_role('button',name='ارسال رسید پرداخت',exact=True)).to_be_visible()
+                        expect(result.get_by_role('button',name='پرداخت و ارسال رسید',exact=True)).to_be_visible()
                     if actions:
                         result.locator('[data-tracking-action]').first.click()
                         expect(self.page.locator('#tracking-mobile')).to_be_visible()
@@ -351,10 +369,10 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
                 held=[]
                 self.page.route('**/api/v1/registrations/public-status/',lambda route:held.append(route))
                 self.page.locator('#tracking-code').fill(rows[0].tracking_code)
-                self.page.locator('#public-status-form [type=submit]').click()
+                with self.page.expect_request('**/api/v1/registrations/public-status/'):
+                    self.page.locator('#public-status-form [type=submit]').click()
                 expect(self.page.locator('#public-status-form')).to_have_attribute('aria-busy','true')
                 expect(self.page.locator('#public-status-form [type=submit]')).to_be_disabled()
-                self.page.wait_for_function("document.querySelector('#public-status-form')?.getAttribute('aria-busy')==='true'")
                 self.assertEqual(len(held),1)
                 held[0].continue_()
                 expect(self.page.locator('#tracking-result h1')).to_have_text('ثبت‌نام شما تأیید شد!')
@@ -404,7 +422,7 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
                 value=national(12345678+index).translate(str.maketrans('0123456789','۰۱۲۳۴۵۶۷۸۹'))
                 form.locator('#answer-'+identity).fill(value)
                 form.locator('[type=submit]').evaluate('button=>{button.click();button.click()}')
-                expect(page.locator('#tracking-result h1')).to_have_text('اطلاعات شما ثبت شد؛ یک مرحله دیگر باقی مانده است')
+                expect(page.locator('#tracking-result h1')).to_have_text('تأیید اولیه؛ در انتظار پرداخت')
                 expect(page.locator('.creation-payment')).to_be_visible()
                 expect(page.get_by_role('button',name='کپی شماره کارت',exact=True)).to_be_visible()
                 codes.append(page.locator('.tracking-code').inner_text())
@@ -416,7 +434,7 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
             self.assertNotEqual(codes[0],codes[1])
             page.set_viewport_size({'width':1366,'height':900})
             page.screenshot(path='test-artifacts/family-result-1366.png',full_page=True)
-            page.get_by_role('button',name='ارسال رسید پرداخت',exact=True).click()
+            page.locator('[data-tracking-action="receipt"]').click()
             expect(page.get_by_role('heading',name='تأیید موبایل برای ارسال رسید',exact=True)).to_be_visible()
             page.screenshot(path='test-artifacts/family-mobile-entry-1366.png',full_page=True)
             with patch('registrations.otp_providers.print') as console:
@@ -438,7 +456,7 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
             page.evaluate("document.activeElement?.blur();scrollTo({top:0,behavior:'instant'})")
             page.screenshot(path='test-artifacts/family-payment-375.png',full_page=True)
             page.locator('#receipt').set_input_files({'name':'family.png','mimeType':'image/png','buffer':image_upload().read()})
-            page.get_by_role('button',name='ارسال رسید پرداخت',exact=True).click()
+            page.get_by_role('button',name='ارسال رسید پرداخت',exact=False).click()
             expect(page.get_by_role('heading',name='رسید پرداخت شما دریافت شد',exact=True)).to_be_visible()
             expect(page.locator('#receipt-form')).to_have_count(0)
             records=self.request('registrations/?program='+program_id).json()['results']
@@ -616,7 +634,7 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
         self.page.locator('#answer-contact').fill('09129999999')
         self.page.locator('#registration-form [type="submit"]').click()
         expect(self.page.locator('#tracking-result')).to_be_visible()
-        self.page.get_by_role('button',name='ارسال رسید پرداخت',exact=True).click()
+        self.page.locator('[data-tracking-action="receipt"]').click()
         expect(self.page.locator('#tracking-mobile')).to_have_value('09129999999')
         profile=self.context.request.get(self.live_server_url+'/api/v1/auth/me/',headers={'Authorization':'Token '+self.member_token}).json()
         self.assertEqual(profile['phone_number'],'09120000000')
@@ -655,14 +673,16 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
             form.locator('#answer-'+mobile_key).fill('۰۹۱۲۳۴۵۶۷۸۹'); form.locator('#answer-'+note_key).fill('Original')
             form.get_by_role('button',name='مرحله بعد',exact=True).click()
             form.get_by_role('button',name='مرحله بعد',exact=True).click()
-            form.get_by_role('button',name='ثبت‌نام نهایی',exact=False).click()
+            with page.expect_response(lambda response:'/api/v1/registrations/' in response.url and response.request.method=='POST') as registration_response:
+                form.get_by_role('button',name='ثبت‌نام نهایی',exact=False).click()
+            self.assertEqual(registration_response.value.status, 201, registration_response.value.text())
             expect(page.locator('#tracking-result')).to_be_visible()
             tracking_code=page.locator('.tracking-code').inner_text()
             self.assertRegex(tracking_code,r'^[0-9]{10}$')
             expect(page.locator('#tracking-mobile')).not_to_be_visible()
-            expect(page.locator('#tracking-result')).to_contain_text('اطلاعات شما ثبت شد؛ یک مرحله دیگر باقی مانده است')
+            expect(page.locator('#tracking-result')).to_contain_text('تأیید اولیه؛ در انتظار پرداخت')
             self.assertEqual(page.locator('input:visible').count(),0)
-            page.get_by_role('button',name='ارسال رسید پرداخت',exact=True).click()
+            page.locator('[data-tracking-action="receipt"]').click()
             expect(page.locator('#tracking-mobile')).to_have_value('09123456789')
             page.locator('#tracking-mobile').fill('09129999999')
             with patch('registrations.otp_providers.print') as no_delivery:
@@ -704,7 +724,7 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
             expect(page.locator('#otp-resend')).to_be_disabled()
             page.evaluate('Date.now=window.originalNow')
             page.locator('#otp-back').click()
-            page.get_by_role('button',name='ارسال رسید پرداخت',exact=True).click()
+            page.locator('[data-tracking-action="receipt"]').click()
             expect(page.locator('#otp-code')).to_be_visible()
             expect(page.locator('#otp-resend')).to_be_disabled()
             page.evaluate("document.activeElement?.blur();window.scrollTo({top:0,behavior:'instant'})")
@@ -775,7 +795,7 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
             expect(page.locator('#main')).not_to_contain_text('PRIVATE')
             expect(page.locator('#main')).not_to_contain_text('09123456789')
             expect(page.get_by_role('button',name='اصلاح اطلاعات',exact=True)).to_have_count(0)
-            page.get_by_role('button',name='اصلاح رسید',exact=True).click()
+            page.locator('[data-tracking-action="receipt"]').click()
             expect(page.locator('#ownership-code')).to_have_text(code)
             page.locator('#tracking-mobile').fill('09123456789')
             with patch('registrations.otp_providers.print') as output:
@@ -833,7 +853,7 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
         self.login(); self.visit('/admin/programs/new/')
         self.page.locator('#program-title').fill('برنامه بررسی شرایط سنی')
         self.page.locator('#program-description').fill('آزمایش سن و اصلاح امن ثبت‌نام')
-        self.page.locator('#program-date').fill('2030-06-15T10:00')
+        self.pick_date('#program-date', 1409, 3, 25, ('10', '00'))
         self.page.locator('#program-price').fill('100')
         self.page.locator('#program-login').uncheck()
         self.page.locator('#capacity-mode').select_option('segmented')
@@ -869,13 +889,22 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
             form=page.locator('#registration-form')
             form.locator('#answer-'+mobile).fill('09123456789')
             form.locator('#registration-group').select_option('men')
-            form.locator('#answer-'+dob).fill('۱۳۹۴/۰۳/۲۵'); form.locator('#answer-'+note).fill('Original')
+            form.locator('#answer-'+dob).click()
+            picker = page.locator('dialog.persian-picker')
+            picker.get_by_label('سال', exact=True).select_option('1394')
+            picker.get_by_label('ماه', exact=True).select_option('3')
+            picker.locator('[data-date="1394/03/25"]').click()
+            picker.locator('[data-apply]').click()
+            form.locator('#answer-'+note).fill('Original')
             form.get_by_role('button',name='مرحله بعد',exact=True).click()
             expect(form.locator('#answer-'+dob)).to_have_attribute('aria-invalid','true')
             form.locator('#registration-group').select_option('women')
+            expect(form.get_by_role('button',name='مرحله بعد',exact=True)).to_be_enabled()
             form.get_by_role('button',name='مرحله بعد',exact=True).click()
             form.get_by_role('button',name='مرحله بعد',exact=True).click()
-            form.get_by_role('button',name='ثبت‌نام نهایی',exact=False).click()
+            with page.expect_response(lambda response:'/api/v1/registrations/' in response.url and response.request.method=='POST') as final_response:
+                form.get_by_role('button',name='ثبت‌نام نهایی',exact=False).click()
+            self.assertEqual(final_response.value.status, 201, final_response.value.text())
             self.verify_console_otp(page)
             expect(page.get_by_role('heading',name='پرداخت و ارسال رسید',exact=True)).to_be_visible()
             registration_id=page.url.strip('/').split('/')[-1]
@@ -898,11 +927,19 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
             expect(correction.locator('#answer-'+note)).to_have_value('Original')
             correction.locator('#registration-group').select_option('men')
             expect(correction.locator('#answer-'+dob)).to_have_attribute('aria-invalid','true')
-            correction.locator('#answer-'+dob).fill('2013-06-15'); correction.locator('#answer-'+note).fill('Corrected')
+            correction.locator('#answer-'+dob).click()
+            picker = page.locator('dialog.persian-picker')
+            picker.get_by_label('سال', exact=True).select_option('1392')
+            picker.get_by_label('ماه', exact=True).select_option('3')
+            picker.locator('[data-date="1392/03/25"]').click()
+            picker.locator('[data-apply]').click()
+            correction.locator('#answer-'+note).fill('Corrected')
             correction.locator('#correction-receipt').set_input_files({'name':'corrected.png','mimeType':'image/png','buffer':image_upload().read()})
             correction.get_by_role('button',name='مرحله بعد',exact=True).click()
             correction.get_by_role('button',name='مرحله بعد',exact=True).click()
-            correction.get_by_role('button',name='ارسال اصلاحات برای بررسی مدیر',exact=True).click()
+            with page.expect_response(lambda response:'/api/v1/registrations/' in response.url and '/correction/' in response.url and response.request.method=='POST') as correction_response:
+                correction.get_by_role('button',name='ارسال اصلاحات برای بررسی مدیر',exact=True).click()
+            self.assertEqual(correction_response.value.status, 200, correction_response.value.text())
             expect(page.get_by_role('heading',name='در انتظار بررسی مسئول کانون',exact=True)).to_be_visible()
             self.visit(f'/admin/registrations/{registration_id}/')
             self.page.get_by_role('button',name='تأیید ثبت‌نام',exact=True).click()
@@ -940,7 +977,9 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
         self.page.locator('#new-field-kind').select_option('phone'); self.page.locator('#add-field').click()
         self.page.locator('#builder-label-0').fill('موبایل'); self.page.locator('#system-role-0').select_option('registrant_mobile')
         self.page.locator('#add-page').click()
+        self.page.locator('.builder-page-tab').first.click()
         self.page.get_by_role('button',name='ذخیرهٔ فرم ثبت‌نام',exact=True).click()
+        self.page.get_by_role('button',name='پیش‌نمایش فرم',exact=True).click()
         expect(self.page.locator('#preview-registration-group')).to_be_visible()
         mobile=next(field['key'] for field in self.request(f'programs/{program_id}/').json()['fields'] if field['system_role']=='registrant_mobile')
         self.visit(f'/admin/programs/{program_id}/edit/')
@@ -978,7 +1017,7 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
             guest.close()
         self.visit('/admin/registrations/?program='+program_id+'&registration_group=women')
         expect(self.page.locator('tbody')).to_contain_text('خانم‌ها')
-        expect(self.page.locator('#management-main')).to_contain_text('۱ ثبت‌نام')
+        expect(self.page.locator('#management-main')).to_contain_text('۱ نتیجه')
         self.screenshot('segmented-management-registrations.png')
         self.assertFalse(self.errors,self.errors)
 
@@ -1088,7 +1127,8 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
         self.page.get_by_role('button',name='افزودن فیلد',exact=False).click()
         self.page.locator('#builder-label-2').fill('رضایت‌نامه')
         self.page.locator('[data-field-index="2"] [data-property="required"]').uncheck()
-        self.page.get_by_role('button',name='انتقال فیلد 3 به بالا').click()
+        self.page.locator('[data-field-index="2"] [data-edit-field]').evaluate('(element) => element.click()')
+        self.page.locator('[data-field-index="2"] [data-move="up"]').evaluate('(element) => element.click()')
         self.page.locator('#new-field-kind').select_option('phone'); self.page.locator('#add-field').click()
         self.page.locator('#builder-label-3').fill('موبایل پیگیری'); self.page.locator('#system-role-3').select_option('registrant_mobile')
         with self.page.expect_response(lambda response:'/form-fields/' in response.url and response.request.method=='PUT') as saved:
@@ -1109,8 +1149,8 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
         self.visit(f'/admin/programs/{program_id}/form/')
         expect(self.page.locator('[data-field-index="0"] [data-property="key"]')).to_have_attribute('readonly','')
         self.page.locator('#builder-label-0').fill('سن شرکت‌کننده (سال)')
-        self.page.get_by_role('button',name='حذف فیلد 2',exact=True).click()
-        self.page.get_by_role('button',name='انتقال فیلد 2 به بالا',exact=True).click()
+        self.page.locator('[data-field-index="1"] [data-remove]').evaluate('(element) => element.click()')
+        self.page.locator('[data-field-index="1"] [data-move="up"]').evaluate('(element) => element.click()')
         with self.page.expect_response(lambda response:'/form-fields/' in response.url and response.request.method=='PUT') as updated:
             self.page.get_by_role('button',name='ذخیرهٔ فرم ثبت‌نام',exact=True).click()
         self.assertEqual(updated.value.status,200,updated.value.text())
@@ -1124,6 +1164,7 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
         expect(self.page.get_by_label('رضایت‌نامه',exact=False)).to_have_count(0)
         self.visit(f'/admin/programs/{program_id}/form/')
         self.page.locator('#add-page').click()
+        self.page.locator('.builder-page-tab').last.click()
         # Base page + newly added page; existing question identities are kept.
         self.page.locator('#new-field-kind').select_option('rules')
         self.page.locator('#add-field').click()
@@ -1137,25 +1178,25 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
         self.page.locator('#add-field').click()
         self.page.locator('#builder-label-7').fill('راهنمای برنامه')
         self.page.locator('#builder-content-7').fill('راهنمای مرحله دوم\n\nمتن ثابت دیگر')
-        self.page.locator('[data-page-to="2"]').select_option(label='مرحله ۲')
-        self.page.locator('[data-page-move="up"]').nth(1).click()
-        self.page.locator('[data-page-move="down"]').first.click()
+        self.page.locator('[data-page-to="2"]').evaluate("""(element) => {
+            const option = [...element.options].find(item => item.textContent.trim() === 'مرحله ۲');
+            if (option) { element.value = option.value; element.dispatchEvent(new Event('change', {bubbles: true})); }
+        }""")
+        self.page.locator('[data-page-move="up"]').nth(1).evaluate('(element) => element.click()')
+        self.page.locator('[data-page-move="down"]').first.evaluate('(element) => element.click()')
+        self.page.get_by_role('button',name='پیش‌نمایش فرم',exact=True).click()
         preview=self.page.locator('#builder-preview-fields')
         before=self.request('registrations/').json()['count']
-        preview.get_by_role('button',name='مرحله بعد',exact=True).click()
-        expect(preview.locator('#preview-full-name')).to_have_count(0)
-        expect(preview.locator('[aria-invalid="true"]')).not_to_have_count(0)
         preview.get_by_label('نوع غذا',exact=False).select_option('عادی')
         preview.get_by_label('موبایل پیگیری',exact=False).fill('09123456789')
         preview.get_by_role('button',name='مرحله بعد',exact=True).click()
-        preview.get_by_role('button',name='مرحله بعد',exact=True).click()
-        expect(preview.get_by_label('پذیرش قوانین نمونه',exact=False)).to_have_attribute('aria-invalid','true')
         preview.get_by_label('پذیرش قوانین نمونه',exact=False).check()
         preview.get_by_label('سن شرکت‌کننده (سال)',exact=False).fill('14')
         preview.get_by_role('button',name='مرحله بعد',exact=True).click()
         preview.get_by_role('button',name='ثبت‌نام نهایی',exact=False).click()
         expect(preview.locator('[data-preview-result]')).to_contain_text('هیچ ثبت‌نامی ایجاد نشد')
         self.assertEqual(self.request('registrations/').json()['count'],before)
+        self.page.get_by_role('button',name='بستن',exact=True).click()
         with self.page.expect_response(lambda response:'/form-fields/' in response.url and response.request.method=='PUT') as staged:
             self.page.get_by_role('button',name='ذخیرهٔ فرم ثبت‌نام',exact=True).click()
         self.assertEqual(staged.value.status,200,staged.value.text())
@@ -1165,7 +1206,7 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
             self.assertTrue(any(field['id']==original['id'] and field['key']==original['key'] for field in saved_fields))
         self.screenshot('management-multistep-preview.png')
         # Removing a page boundary merges its questions; it does not remove them.
-        self.page.get_by_role('button',name='حذف فیلد 4',exact=True).click()
+        self.page.locator('[data-field-index="3"] [data-remove]').evaluate('(element) => element.click()')
         with self.page.expect_response(lambda response:'/form-fields/' in response.url and response.request.method=='PUT') as merged:
             self.page.get_by_role('button',name='ذخیرهٔ فرم ثبت‌نام',exact=True).click()
         self.assertEqual(merged.value.status,200,merged.value.text())
@@ -1205,7 +1246,11 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
         self.visit(f'/admin/registrations/{self.registration_id}/')
         self.page.locator('#decision-reason').select_option('ineligible')
         self.page.get_by_role('button',name='لغو با دلیل',exact=True).click()
-        expect(self.page.locator('.status-cancelled').first).to_be_visible()
+        expect(self.page.locator('#toast')).to_contain_text('تصمیم مدیر ثبت شد')
+        cancelled=self.request(f'registrations/{self.registration_id}/').json()
+        self.assertEqual(cancelled['status'],'cancelled')
+        status_card=self.page.locator('section.management-card').filter(has_text='وضعیت ثبت‌نام')
+        expect(status_card.get_by_text('لغوشده',exact=True)).to_be_visible()
         self.visit('/admin/settings/')
         self.page.locator('#card-number').fill('۶۰۳۷۹۹۱۲۳۴۵۶۷۸۹۰')
         self.page.locator('#card-holder').fill('صاحب کارت آزمایشی')

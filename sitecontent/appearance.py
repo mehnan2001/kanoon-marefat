@@ -2,11 +2,14 @@
 from copy import deepcopy
 from urllib.parse import urlsplit
 import re
+import sys
 
 from django.core.validators import URLValidator
 from django.core.exceptions import ValidationError
 from django.templatetags.static import static
 from django.core.files.storage import default_storage
+from django.core.cache import cache
+from django.conf import settings
 from rest_framework import serializers
 
 
@@ -38,6 +41,11 @@ HERO_SLIDER_DEFAULTS = {
     'autoplay': True, 'duration': 6, 'transition': 'fade',
     'arrows': True, 'indicators': True,
 }
+TEMPLATE_SETTINGS_CACHE_KEY = 'sitecontent:template-settings:v1'
+TEMPLATE_SETTINGS_RUNTIME_CACHE_KEY = 'sitecontent:template-settings-runtime:v1'
+
+def clear_template_settings_cache():
+    cache.delete_many([TEMPLATE_SETTINGS_CACHE_KEY, TEMPLATE_SETTINGS_RUNTIME_CACHE_KEY])
 
 
 def hero_slide_from_legacy(hero):
@@ -86,6 +94,12 @@ def defaults():
 
 
 def template_settings(instance=None, include_runtime_urls=False):
+    cache_key = TEMPLATE_SETTINGS_RUNTIME_CACHE_KEY if include_runtime_urls else TEMPLATE_SETTINGS_CACHE_KEY
+    cache_enabled = not settings.DEBUG and 'test' not in sys.argv
+    if cache_enabled:
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return deepcopy(cached)
     result = defaults()
     if instance:
         for key in result:
@@ -108,6 +122,8 @@ def template_settings(instance=None, include_runtime_urls=False):
             slide['mobile_image_url'] = default_storage.url(slide['mobile_image']) if slide.get('mobile_image') else ''
     result['default_hero_image'] = static('frontend/mosque-hero.webp')
     result['hero_image'] = default_storage.url(hero['image']) if hero.get('image') else result['default_hero_image']
+    if cache_enabled:
+        cache.set(cache_key, result, 300)
     return result
 
 

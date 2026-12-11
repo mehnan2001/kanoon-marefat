@@ -56,7 +56,8 @@ authChannel?.addEventListener('message',()=>syncAuth());
 window.addEventListener('focus',()=>syncAuth());
 window.addEventListener('pageshow',()=>syncAuth());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncAuth();});
-await syncAuth();
+// Authentication is ancillary to the public shell; do not block initial rendering on auth/me.
+syncAuth();
 export function clearTracking() {
   try {
     for (const key of Object.keys(sessionStorage))

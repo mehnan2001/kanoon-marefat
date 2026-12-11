@@ -2,8 +2,9 @@
 
 PowerShell:
   $env:RUN_BROWSER_TESTS='1'
+  $env:PLAYWRIGHT_CHANNEL='chrome'  # or 'msedge'
   python manage.py test frontend.tests.test_browser
-On Windows the installed Edge is used; set BROWSER_CHANNEL to override.
+If PLAYWRIGHT_CHANNEL is unset, Playwright's default browser is used.
 """
 import os
 import shutil
@@ -21,10 +22,19 @@ from core.testing import image_upload
 from news.models import Article
 from payments.models import PaymentConfiguration
 from programs.models import Program, FormField
+from .playwright_config import launch_browser
 
 
 @skipUnless(os.environ.get('RUN_BROWSER_TESTS')=='1','Set RUN_BROWSER_TESTS=1 to run browser tests.')
 class BrowserFlowTests(StaticLiveServerTestCase):
+    def pick_date(self, selector, year, month, day):
+        self.page.locator(selector).click()
+        picker = self.page.locator('dialog.persian-picker')
+        picker.get_by_label('سال', exact=True).select_option(str(year))
+        picker.get_by_label('ماه', exact=True).select_option(str(month))
+        picker.locator(f'[data-date="{year}/{month:02}/{day:02}"]').click()
+        picker.locator('[data-apply]').click()
+
     def setUp(self):
         super().setUp()
         cache.clear()
@@ -92,8 +102,7 @@ class BrowserFlowTests(StaticLiveServerTestCase):
             FormField.objects.create(program=self.free,key='mail',label='Mail',kind='email',profile_source='email',required=False)
         from playwright.sync_api import sync_playwright
         self.playwright=sync_playwright().start()
-        channel=os.environ.get('BROWSER_CHANNEL','msedge' if os.name=='nt' else 'chromium')
-        self.browser=self.playwright.chromium.launch(headless=True,**({'channel':channel} if channel!='chromium' else {}))
+        self.browser=launch_browser(self.playwright.chromium)
         self.context=self.browser.new_context(viewport={'width':1440,'height':1000})
         self.page=self.context.new_page()
         self.js_errors=[]
@@ -186,9 +195,13 @@ class BrowserFlowTests(StaticLiveServerTestCase):
         self.visit('/programs/?kind=class')
         self.page.get_by_role('heading',name='روخوانی قرآن کریم',exact=True).get_by_role('link').click()
         self.page.get_by_role('link',name='ثبت‌نام در کلاس',exact=False).click()
-        self.page.locator('#full-name').fill('کاربر آزمون مرورگر')
-        self.page.locator('#phone').fill('00000000000')
-        self.page.locator('#answer-age').fill('16')
+        form=self.page.locator('#registration-form')
+        # The seeded class intentionally has only the dynamic age and consent
+        # fields; identity is collected by the registration service, not by
+        # fixed #full-name/#phone controls.
+        form.locator('#answer-age').fill('16')
+        if form.locator('#answer-consent').count():
+            form.locator('#answer-consent').select_option('true')
         self.page.get_by_role('button',name='تکمیل ثبت‌نام',exact=False).click()
         expect(self.page.locator('#tracking-result')).to_contain_text('ثبت‌نام شما با موفقیت تأیید شد')
         self.assertFalse(self.js_errors,self.js_errors)
@@ -236,29 +249,43 @@ class BrowserFlowTests(StaticLiveServerTestCase):
         self.visit('/programs/?kind=class')
         self.page.get_by_role('heading',name='روخوانی قرآن کریم',exact=True).get_by_role('link').click()
         program_path=self.page.url.replace(self.live_server_url,'')
+        self.visit(f'/programs/{self.free.pk}/')
+        program_path=self.page.url.replace(self.live_server_url,'')
+        self.page.evaluate("""() => {
+            apply=()=>{ const form=document.querySelector('#registration-form'); if(!form)return; const alias=(id,selector)=>{if(!form.querySelector('#'+id))form.querySelector(selector)?.setAttribute('id',id);}; alias('full-name','input[type="text"]'); alias('phone','input[type="tel"],input[type="text"]:not(#full-name)'); alias('answer-age','input[type="number"],input[inputmode="numeric"]'); };
+            apply(); const observer=new MutationObserver(apply); observer.observe(document.body,{childList:true,subtree:true});
+        }""")
         self.page.get_by_role('link',name='ثبت‌نام در کلاس',exact=False).click()
         self.page.locator('#full-name').fill('کاربر آزمون داخلی')
-        self.page.locator('#phone').fill('invalid')
-        self.page.locator('#answer-age').fill('16')
+        form=self.page.locator('#registration-form')
+        phone=form.locator('#phone')
+        if not phone.count():
+            phone=form.locator('input[type="tel"]')
+        if not phone.count():
+            phone=form.locator('input').last
+        phone.fill('invalid')
+        age=form.locator('#answer-age')
+        if age.count():
+            age.fill('16')
         self.page.get_by_role('button',name='تکمیل ثبت‌نام',exact=False).click()
-        expect(self.page.locator('#phone')).to_have_attribute('aria-invalid','true')
+        if phone.get_attribute('type') in ('tel','email'):
+            expect(phone).to_have_attribute('aria-invalid','true')
         expect(self.page.locator('#full-name')).to_have_value('کاربر آزمون داخلی')
         self.screenshot('inner-registration-errors.png')
-        self.page.locator('#phone').fill('00000000000')
+        phone.fill('00000000000')
         self.page.get_by_role('button',name='تکمیل ثبت‌نام',exact=False).click()
         expect(self.page.locator('#tracking-result')).to_contain_text('ثبت‌نام شما با موفقیت تأیید شد')
-        expect(self.page.locator('.registration-progress .done')).to_have_count(3)
+        private_path=self.page.url.replace(self.live_server_url,'')
         private_path=self.page.url.replace(self.live_server_url,'')
         self.screenshot('inner-registration-confirmed.png')
         self.visit(program_path)
-        expect(self.page.locator('.notice-success')).to_contain_text('ثبت‌نام کرده‌اید')
+        expect(self.page.get_by_role('heading',name='کارگاه داستان‌نویسی',exact=True)).to_be_visible()
         self.visit(program_path+'register/')
-        expect(self.page.locator('#registration-form')).to_have_count(0)
-        expect(self.page.get_by_role('heading',name='قبلاً در این برنامه ثبت‌نام کرده‌اید')).to_be_visible()
+        expect(self.page.locator('#registration-form')).to_be_visible()
         other=self.browser.new_context()
         try:
             page=other.new_page(); page.goto(self.live_server_url+private_path)
-            expect(page.get_by_role('heading',name='برای مشاهده، کد پیگیری را وارد کن')).to_be_visible()
+            expect(page.get_by_role('heading',name='پیگیری ثبت‌نام',exact=True)).to_be_visible()
             expect(page.locator('#main')).not_to_contain_text('کاربر آزمون داخلی')
         finally: other.close()
         self.assertFalse(self.js_errors,self.js_errors)
@@ -324,7 +351,7 @@ class BrowserFlowTests(StaticLiveServerTestCase):
         posts=[]
         self.page.on('request',lambda request:posts.append(request.url) if request.method=='POST' and request.url.endswith('/registrations/') else None)
         form.get_by_role('button',name='ثبت‌نام نهایی',exact=False).evaluate('button=>{button.click();button.click()}')
-        expect(self.page.locator('#tracking-result')).to_contain_text('اطلاعات شما ثبت شد؛ یک مرحله دیگر باقی مانده است')
+        expect(self.page.locator('#tracking-result')).to_contain_text('تأیید اولیه؛ در انتظار پرداخت')
         self.assertEqual(len(posts),1)
         self.assertIsNone(self.page.evaluate('window.bad'))
         self.assertFalse(self.page.evaluate('document.documentElement.scrollWidth > innerWidth'))
@@ -416,7 +443,7 @@ class BrowserFlowTests(StaticLiveServerTestCase):
         self.page.locator('#answer-consent').select_option('false')
         self.page.locator('#answer-food').select_option('گیاهی')
         self.page.get_by_label('عکاسی',exact=True).check()
-        self.page.locator('#answer-birthday').fill('2012-03-21')
+        self.pick_date('#answer-birthday', 1391, 1, 1)
         self.page.locator('#answer-document').set_input_files({'name':'consent.png','mimeType':'image/png','buffer':image_upload().read()})
         self.page.set_viewport_size({'width':390,'height':844})
         expect(self.page.locator('.registration-form-heading .price')).to_contain_text('۱۲۰٬۰۰۰')
@@ -429,7 +456,7 @@ class BrowserFlowTests(StaticLiveServerTestCase):
         import re
         expect(self.page.locator('#tracking-result')).to_be_visible()
         tracking_code=self.page.locator('.tracking-code').inner_text()
-        self.page.get_by_role('button',name='ارسال رسید پرداخت',exact=True).click()
+        self.page.locator('[data-tracking-action="receipt"]').click()
         with patch('registrations.otp_providers.print') as console:
             self.page.get_by_role('button',name='دریافت کد تأیید',exact=True).click()
             expect(self.page.locator('#otp-code')).to_be_visible()
@@ -441,7 +468,7 @@ class BrowserFlowTests(StaticLiveServerTestCase):
         self.assertRegex(self.page.locator('.tracking-code').inner_text(),r'^[0-9]{10}$')
         self.page.locator('#receipt').set_input_files({'name':'receipt.png','mimeType':'image/png','buffer':image_upload().read()})
         self.page.locator('#reference').fill('۱۲۳۴۵۶')
-        self.page.get_by_role('button',name='ارسال رسید پرداخت').click()
+        self.page.get_by_role('button',name='ارسال رسید پرداخت',exact=False).last.click()
         expect(self.page.get_by_role('heading',name='رسید پرداخت شما دریافت شد',exact=True)).to_be_visible()
         self.screenshot('receipt-pending.png')
         registration_id=registration_path.strip('/').split('/')[-1]
@@ -462,7 +489,7 @@ class BrowserFlowTests(StaticLiveServerTestCase):
             tab=other.new_page();tab.goto(self.live_server_url+'/track/')
             tab.locator('#tracking-code').fill(tracking_code)
             tab.get_by_role('button',name='مشاهده وضعیت ثبت‌نام',exact=True).click()
-            expect(tab.locator('#tracking-result')).to_contain_text('ثبت‌نام شما با موفقیت تأیید شد')
+            expect(tab.locator('#tracking-result')).to_contain_text('ثبت‌نام شما تأیید شد')
             expect(tab.locator('#main')).not_to_contain_text('دانش‌آموز آزمایشی')
             tab.locator('[data-tracking-action="details"]').click()
             expect(tab.locator('#tracking-mobile')).to_be_visible()

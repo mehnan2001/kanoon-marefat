@@ -23,6 +23,23 @@ import { loginRequired } from "./auth.js";
 import { formHTML, bindForm, DISPLAY_KINDS, contentBlock } from "../form-renderer.js";
 import { showFormError as showError, clearFieldErrors } from "../form-feedback.js";
 
+let registrationAssets;
+function ensureRegistrationAssets() {
+  if (registrationAssets) return registrationAssets;
+  const addStyle = href => new Promise(resolve => {
+    if (document.querySelector(`link[data-registration-style="${href}"]`)) return resolve();
+    const link = document.createElement('link');
+    link.rel = 'stylesheet'; link.href = href; link.dataset.registrationStyle = href;
+    link.onload = link.onerror = resolve; document.head.append(link);
+  });
+  registrationAssets = Promise.all([
+    addStyle('/static/frontend/form-renderer.css'),
+    addStyle('/static/frontend/persian-picker.css'),
+    import('../persian-picker.js'),
+  ]);
+  return registrationAssets;
+}
+
 export async function registerPage(id) {
   const program = await api(`programs/${id}/`),
     closed = registrationAvailability(program);
@@ -58,6 +75,7 @@ export async function registerPage(id) {
       ]) +
       `<div class="container page-content detail-grid registration-layout"><section class="panel registration-form-panel"><div class="registration-form-heading"><h2>فرم ثبت‌نام</h2><span class="price">${money(program.price)}</span></div><p class="hint">فیلدهای ستاره‌دار ضروری‌اند. اطلاعات را با دقت وارد کن.</p>${!token() ? '<div class="notice">می‌توانی مهمان ثبت‌نام کنی؛ بعد از ثبت، کد پیگیری‌ات را نگه دار.</div>' : ""}${formHTML(program, { user })}</section>${programSummary(program, { action: false })}</div>`,
     bind(root) {
+      ensureRegistrationAssets();
       return bindForm(root.querySelector("#registration-form"),program,{
         async onSubmit(data) {
           data.set('submission_key',attempt.key);

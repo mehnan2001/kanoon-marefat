@@ -16,7 +16,7 @@ from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from core.mixins import PrivateResponseMixin
-from .appearance import SECTION_SERIALIZERS, template_settings
+from .appearance import SECTION_SERIALIZERS, clear_template_settings_cache, template_settings
 from .models import TemplateSettings
 from core.validators import validate_upload
 
@@ -38,6 +38,7 @@ def save_region(region, value):
         setattr(settings, region, value)
         settings.save(update_fields=[region])
         settings.refresh_from_db()
+    clear_template_settings_cache()
     return settings
 
 
@@ -118,6 +119,8 @@ class AppearanceRegionView(AppearanceView):
                 serializer.is_valid(raise_exception=True)
                 obj.homepage = serializer.validated_data
                 obj.save(update_fields=['homepage'])
+                clear_template_settings_cache()
+            clear_template_settings_cache()
             return Response(template_settings(obj))
         serializer = SECTION_SERIALIZERS[region](data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -158,6 +161,7 @@ class HomepageHeroImageView(AppearanceView):
                 serializer.is_valid(raise_exception=True)
                 obj.homepage = serializer.validated_data
                 obj.save(update_fields=['homepage'])
+                clear_template_settings_cache()
         except Exception:
             if path:
                 default_storage.delete(path)
@@ -240,6 +244,7 @@ class HomepageHeroSlideView(AppearanceView):
             serializer.is_valid(raise_exception=True)
             obj.homepage = serializer.validated_data
             obj.save(update_fields=['homepage'])
+            clear_template_settings_cache()
         # Image files are intentionally retained; they may be shared or referenced elsewhere.
         return Response(template_settings(obj))
 
@@ -269,4 +274,5 @@ class HomepageOrderView(View):
                 return self.get(request, 'برای هر بخش یک شماره متفاوت از ۱ تا ۷ وارد کنید.')
             obj.homepage = sorted(sections, key=lambda s: order[s['id']])
             obj.save(update_fields=['homepage'])
+            clear_template_settings_cache()
         return HttpResponseRedirect(request.path + '?saved=1')

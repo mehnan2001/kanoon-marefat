@@ -3,6 +3,7 @@ import { e, date } from './ui.js';
 import { navigate } from './router.js';
 import { formHTML, bindForm } from './form-renderer.js';
 import { toPersianDate } from './persian-date.js';
+import { initialize as initializePersianPickers } from './persian-picker.js';
 
 export function reviewStatus(registration) {
   if(['expired_initial','expired_payment'].includes(registration.review_state)) return registration.review_state;
@@ -27,6 +28,7 @@ export function bindCorrection(root,registration) {
   host.innerHTML=formHTML(program);
   const form=host.querySelector('form');
   form.id='correction-form';
+  initializePersianPickers(form);
   form.querySelectorAll('input,select,textarea').forEach(node=>{
     if(node.name==='registration_group') node.value=registration.registration_group;
     else if(['full_name','phone','email'].includes(node.name)) node.value=registration[node.name] || '';

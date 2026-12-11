@@ -39,7 +39,7 @@ function bindHero(root) {
   const slides = [...slider.querySelectorAll('.hero-slide')];
   if(slides.length < 2) return ()=>{};
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let current = 0, timer = null, paused = false, touchStart = 0, swiping = false;
+  let current = 0, timer = null, touchStart = 0, swiping = false;
   const show = index => {
     current = (index + slides.length) % slides.length;
     slides.forEach((slide, position) => {
@@ -50,18 +50,17 @@ function bindHero(root) {
     });
     slider.querySelectorAll('[data-hero-indicator]').forEach((button, position) => button.setAttribute('aria-selected', String(position === current)));
   };
-  const stop = () => { if(timer) { clearInterval(timer); timer = null; } };
-  const start = () => { stop(); if(!reduced && !paused && slider.dataset.autoplay === 'true') timer = setInterval(() => show(current + 1), Math.max(2, Number(slider.dataset.duration) || 6) * 1000); };
-  const interact = () => { paused = true; stop(); };
-  slider.querySelector('.hero-prev')?.addEventListener('click', () => { interact(); show(current - 1); });
-  slider.querySelector('.hero-next')?.addEventListener('click', () => { interact(); show(current + 1); });
-  slider.querySelectorAll('[data-hero-indicator]').forEach(button => button.addEventListener('click', () => { interact(); show(Number(button.dataset.heroIndicator)); }));
-  slider.addEventListener('mouseenter', interact);
-  slider.addEventListener('focusin', interact);
-  slider.addEventListener('keydown', event => { if(event.key === 'ArrowLeft') { interact(); show(current + 1); } if(event.key === 'ArrowRight') { interact(); show(current - 1); } });
+  const stop = () => { if(timer !== null) { clearInterval(timer); timer = null; } };
+  const durationMs = () => { const seconds = Number.parseInt(slider.dataset.duration, 10); return Math.max(2, Math.min(30, Number.isFinite(seconds) ? seconds : 6)) * 1000; };
+  const start = () => { stop(); if(!reduced && slider.dataset.autoplay === 'true') timer = setInterval(() => show(current + 1), durationMs()); };
+  const manualChange = index => { show(index); start(); };
+  slider.querySelector('.hero-prev')?.addEventListener('click', () => manualChange(current - 1));
+  slider.querySelector('.hero-next')?.addEventListener('click', () => manualChange(current + 1));
+  slider.querySelectorAll('[data-hero-indicator]').forEach(button => button.addEventListener('click', () => manualChange(Number(button.dataset.heroIndicator))));
+  slider.addEventListener('keydown', event => { if(event.key === 'ArrowLeft') { manualChange(current + 1); } if(event.key === 'ArrowRight') { manualChange(current - 1); } });
   slider.addEventListener('click', event => { if(swiping && event.target.closest('.hero-slide-image-link')) { event.preventDefault(); event.stopPropagation(); } swiping = false; }, true);
-  slider.addEventListener('touchstart', event => { touchStart = event.changedTouches[0].clientX; swiping = false; interact(); }, {passive:true});
-  slider.addEventListener('touchend', event => { const delta = event.changedTouches[0].clientX - touchStart; if(Math.abs(delta) > 40) { swiping = true; show(current + (delta < 0 ? 1 : -1)); } }, {passive:true});
+  slider.addEventListener('touchstart', event => { touchStart = event.changedTouches[0].clientX; swiping = false; }, {passive:true});
+  slider.addEventListener('touchend', event => { const delta = event.changedTouches[0].clientX - touchStart; if(Math.abs(delta) > 40) { swiping = true; manualChange(current + (delta < 0 ? 1 : -1)); } }, {passive:true});
   const onVisibility = () => { if(document.hidden) stop(); else start(); };
   document.addEventListener('visibilitychange', onVisibility);
   start();

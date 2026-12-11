@@ -8,6 +8,8 @@
   --gold: #c2a568;
   --rust: #a98142;
 }
+html { box-sizing: border-box; }
+*, *::before, *::after { box-sizing: inherit; }
 .management-backdrop { display:none; }
 @media(max-width:720px) {
   .management-backdrop { display:block;position:fixed;inset:0;background:#173c2e55;border:0;z-index:35;backdrop-filter:blur(1px); }
@@ -2185,7 +2187,7 @@ body.management-body {
     overflow-wrap: anywhere;
   }
   .appearance-tabs {
-    margin-inline: -4px;
+    margin-inline: 0;
   }
 }
 .builder-field-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}

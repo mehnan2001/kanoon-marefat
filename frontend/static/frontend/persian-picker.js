@@ -44,7 +44,7 @@ function open(input){
   dialog.querySelector('[data-apply]').onclick=()=>commit(selected+(dateTime?` ${dialog.querySelector('[aria-label="ساعت"]').value}:${dialog.querySelector('[aria-label="دقیقه"]').value}`:''));
   document.body.append(dialog);active=dialog;draw();dialog.showModal();monthSelect.focus();
 }
-function initialize(root){
+export function initialize(root){
   const inputs=[...(root.matches?.('[data-persian-picker]')?[root]:[]),...root.querySelectorAll('[data-persian-picker]')];
   for(const input of inputs){if(input.dataset.pickerReady)continue;input.dataset.pickerReady='true';input.readOnly=true;input.inputMode='none';input.setAttribute('aria-haspopup','dialog');input.onclick=()=>open(input);input.addEventListener('keydown',event=>{if(['Enter',' ','ArrowDown'].includes(event.key)){event.preventDefault();open(input);}});}
 }
