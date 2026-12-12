@@ -125,7 +125,11 @@ export async function registrationsList() {
 
 function answerValue(field, registration) {
   const value = registration.answers[field.key];
-  if (field.kind === 'date' && value) return e(fa(toPersianDate(String(value)) || String(value)));
+  if (field.kind === 'date' && value) {
+    const raw=String(value).trim(), normalized=normalizeDigits(raw);
+    const display=/^(13|14)\d{2}[/-]\d{1,2}[/-]\d{1,2}$/.test(normalized) ? normalized : (toPersianDate(normalized) || normalized);
+    return e(display.replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[Number(d)]));
+  }
   if (field.kind === 'date') return value ? e(toPersianDate(String(value)) || String(value)) : 'ثبت نشده';
   if (field.kind === "file") {
     const attachment = registration.attachments.findLast(
