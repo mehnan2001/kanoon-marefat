@@ -62,6 +62,15 @@ class AttachmentSerializer(serializers.ModelSerializer):
 class RegistrationSerializer(serializers.ModelSerializer):
     participant_identity=serializers.SerializerMethodField()
     payment_state=serializers.SerializerMethodField()
+    payment_presentation=serializers.SerializerMethodField()
+    next_action=serializers.SerializerMethodField()
+    def get_payment_presentation(self,obj):
+        from .participant_filters import management_payment_projection
+        return management_payment_projection(obj)
+    def get_next_action(self,obj):
+        from .participant_filters import management_payment_projection
+        projection=management_payment_projection(obj)
+        return projection['action']
     def get_participant_identity(self,obj) -> dict:
         request=self.context.get('request')
         if not request or not request.user.is_staff: return {}
@@ -78,7 +87,7 @@ class RegistrationSerializer(serializers.ModelSerializer):
     def get_notifications(self,obj) -> list:
         request=self.context.get("request")
         if not request or not request.user.is_staff: return []
-        return list(obj.notifications.order_by("created_at").values("id","kind","status","attempts","error_code","created_at","sent_at"))
+        return list(obj.notifications.order_by("created_at").values("id","event_key","kind","status","attempts","error_code","created_at","sent_at"))
 
     sms_tracking_available=serializers.SerializerMethodField()
     otp_tracking_required=serializers.SerializerMethodField()
@@ -118,7 +127,7 @@ class RegistrationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Registration
-        fields = ['participant_identity','payment_state','notifications','tracking_code','sms_tracking_available','otp_tracking_required','id', 'program', 'program_title', 'full_name', 'phone', 'email', 'answers', 'registration_group',
+        fields = ['participant_identity','payment_state','payment_presentation','next_action','notifications','tracking_code','sms_tracking_available','otp_tracking_required','id', 'program', 'program_title', 'full_name', 'phone', 'email', 'answers', 'registration_group',
                   'form_snapshot', 'amount', 'status', 'attachments', 'payments', 'created_at','review_state','public_message','correction_scopes','review_history','eligibility_snapshot','correction_form','initial_approval_deadline','payment_deadline','initial_approved_at','expired_at']
         read_only_fields = fields
 
