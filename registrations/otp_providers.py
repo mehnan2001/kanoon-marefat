@@ -17,6 +17,14 @@ class OTPUnavailable(APIException):
     default_detail='ارسال پیام فعلاً در دسترس نیست؛ کمی بعد دوباره تلاش کنید.'
 
 
+class SMSDeliveryPermanent(Exception):
+    pass
+
+
+class SMSDeliveryUnknown(Exception):
+    pass
+
+
 class SMSProvider(ABC):
     def send_message(self,*,mobile,text,event_id):
         """Future adapters must forward event_id as their idempotency key."""
@@ -57,7 +65,7 @@ class KavenegarProvider(SMSProvider):
             raise OTPUnavailable()
 
     @sensitive_variables('text')
-    def _send_text(self,*,mobile,text):
+    def _send_text(self,*,mobile,text,notification=False):
         self.check_available()
         values = {'receptor': mobile, 'message': text}
         if settings.KAVENEGAR_SENDER:
@@ -73,17 +81,29 @@ class KavenegarProvider(SMSProvider):
                 if response.status != 200:
                     raise OTPUnavailable()
                 payload = json.loads(response.read().decode('utf-8'))
-        except (HTTPError, URLError, TimeoutError, ValueError, OSError):
+        except HTTPError as exc:
+            if notification and exc.code < 500:
+                raise SMSDeliveryPermanent() from None
+            raise OTPUnavailable() from None
+        except (URLError, TimeoutError, OSError):
+            if notification:
+                raise SMSDeliveryUnknown() from None
+            raise OTPUnavailable() from None
+        except ValueError:
+            if notification:
+                raise SMSDeliveryPermanent() from None
             raise OTPUnavailable() from None
         envelope = payload[0] if isinstance(payload, list) and payload and isinstance(payload[0], dict) else payload
         return_data = envelope.get('return') if isinstance(envelope, dict) else None
         if not isinstance(return_data, dict) or return_data.get('status') != 200:
+            if notification:
+                raise SMSDeliveryPermanent()
             raise OTPUnavailable()
 
     def send_message(self,*,mobile,text,event_id):
         # Kavenegar has no idempotency key on the ordinary SMS endpoint.
         # Local outbox CAS protects against duplicate delivery claims.
-        self._send_text(mobile=mobile,text=text)
+        self._send_text(mobile=mobile,text=text,notification=True)
 
     @sensitive_variables('code')
     def send(self,*,mobile,code,challenge_id,expires_in):

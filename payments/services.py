@@ -15,6 +15,8 @@ def ensure_payable(registration,allow_correction=False,ignore_payment_id=None):
         raise ValidationError('از فرم اصلاح ثبت‌نام برای ارسال موارد مجاز استفاده کنید.')
     if registration.status != Registration.Status.AWAITING_PAYMENT or registration.amount <= 0:
         raise ValidationError('درخواست پرداخت در حال حاضر امکان‌پذیر نیست. لطفاً وضعیت ثبت‌نام را بررسی کنید.')
+    if registration.payment_deadline and registration.payment_deadline <= timezone.now():
+        raise ValidationError('مهلت پرداخت این ثبت‌نام به پایان رسیده است.')
     pending = registration.payments.filter(status=Payment.Status.PENDING)
     if ignore_payment_id:
         pending = pending.exclude(pk=ignore_payment_id)

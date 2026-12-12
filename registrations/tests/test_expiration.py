@@ -8,7 +8,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from programs.models import Program
-from registrations.expiration import expire_registration
+from registrations.expiration import expire_registration, remind_payment
 from registrations.models import Registration, RegistrationNotification
 from payments.services import ensure_payable
 from payments.models import Payment
@@ -69,6 +69,37 @@ class TwoStepExpirationTests(TestCase):
         self.program.save(update_fields=['requires_initial_approval'])
         row = self.registration('')
         ensure_payable(row)
+
+    def test_non_approval_registration_gets_payment_deadline_and_expires(self):
+        self.program.requires_initial_approval = False
+        self.program.save(update_fields=['requires_initial_approval'])
+        deadline = self.now - timedelta(seconds=1)
+        row = self.registration('', payment_deadline=deadline)
+        self.assertTrue(expire_registration(row.pk, now=self.now))
+        row.refresh_from_db()
+        self.assertEqual(row.review_state, 'expired_payment')
+        self.assertEqual(row.status, Registration.Status.CANCELLED)
+
+    def test_payment_reminder_is_idempotent_and_skips_submitted_receipt(self):
+        self.program.requires_initial_approval = False
+        self.program.save(update_fields=['requires_initial_approval'])
+        row = self.registration('', payment_deadline=self.now + timedelta(hours=5))
+        self.assertTrue(remind_payment(row.pk, now=self.now))
+        self.assertFalse(remind_payment(row.pk, now=self.now))
+        self.assertEqual(row.notifications.filter(kind='payment_reminder').count(), 1)
+        Payment.objects.create(registration=row, amount=100, status=Payment.Status.PENDING,
+                               method=Payment.Method.CARD)
+        self.assertFalse(remind_payment(row.pk, now=self.now))
+
+    def test_expiration_waits_for_bale_transaction_inquiry(self):
+        self.program.requires_initial_approval = False
+        self.program.save(update_fields=['requires_initial_approval'])
+        row = self.registration('', payment_deadline=self.now - timedelta(seconds=1))
+        Payment.objects.create(registration=row, amount=100, status=Payment.Status.PENDING,
+                               method=Payment.Method.BALE, external_transaction_id='late-tx')
+        self.assertFalse(expire_registration(row.pk, now=self.now))
+        row.refresh_from_db()
+        self.assertEqual(row.status, Registration.Status.AWAITING_PAYMENT)
 
     @patch('registrations.expiration.timezone.now')
     def test_command_ignores_initial_approval_even_after_old_deadline(self, mocked_now):

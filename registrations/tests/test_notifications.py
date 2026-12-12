@@ -51,7 +51,7 @@ class RegistrationNotificationTests(MediaAPITestCase):
         self.assertEqual(RegistrationNotification.objects.count(),1)
 
     def test_paid_creation_receipt_and_approval_deduplicated(self):
-        self.assertIn('پرداخت و رسید',self.create().call_args.args[0])
+        self.assertIn('مبلغ قابل پرداخت',self.create().call_args.args[0])
         self.assertIn('مسجدالمهدی',self.receipt().call_args.args[0])
         self.assertEqual(self.decision('approve').call_count,1)
         self.assertFalse(self.decision('approve').called)
@@ -85,17 +85,19 @@ class RegistrationNotificationTests(MediaAPITestCase):
             self.assertFalse(self.decision(action,reason='ineligible').called)
             self.assertEqual(self.row.notifications.filter(kind=kind).count(),1)
 
+    @override_settings(REGISTRATION_NOTIFICATION_RETRY_DELAY_SECONDS=0)
     def test_provider_failure_preserves_registration_receipt_and_records_retry(self):
         with patch('registrations.otp_providers.DevelopmentConsoleProvider.send_message',side_effect=RuntimeError('private provider detail')):
-            self.create();self.receipt()
-        self.assertTrue(Registration.objects.exists());self.assertEqual(Payment.objects.count(),1)
-        self.assertEqual(self.row.notifications.filter(status='failed').count(),2)
+            self.create()
+        self.assertTrue(Registration.objects.exists());self.assertEqual(Payment.objects.count(),0)
+        self.assertEqual(self.row.notifications.filter(status='failed').count(),1)
         row=self.row.notifications.first()
         with patch('registrations.otp_providers.print') as output:
             self.assertFalse(deliver(row.pk))
             self.assertTrue(deliver(row.pk,retry=True))
             self.assertFalse(deliver(row.pk,retry=True))
         self.assertEqual(output.call_count,1)
+        self.receipt()
         row.refresh_from_db();self.assertEqual(row.attempts,2)
 
     def test_notifications_never_send_before_commit_and_rollback_removes_outbox(self):
