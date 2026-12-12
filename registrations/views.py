@@ -5,6 +5,7 @@ from rest_framework import mixins, viewsets, status, serializers
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated, IsAdminUser
 from rest_framework.response import Response
+from rest_framework.pagination import PageNumberPagination
 from core.mixins import PrivateResponseMixin
 from django.utils.decorators import method_decorator
 from django.views.decorators.debug import sensitive_post_parameters
@@ -19,9 +20,16 @@ from .services import cancel
 from .serializers import OTPRequestSerializer, OTPRequestedSerializer, OTPVerifySerializer, OTPVerifiedSerializer, OTPResendSerializer, PublicTrackingRequestSerializer, PublicTrackingStatusSerializer
 
 
+class RegistrationManagementPagination(PageNumberPagination):
+    page_size = 20
+    page_size_query_param = 'page_size'
+    max_page_size = 100
+
+
 @method_decorator(sensitive_post_parameters('otp','mobile','answers','submission_key'),name='dispatch')
 @method_decorator(transaction.non_atomic_requests,name='dispatch')
 class RegistrationViewSet(PrivateResponseMixin, mixins.ListModelMixin, mixins.CreateModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+    pagination_class = RegistrationManagementPagination
     @extend_schema(request=PublicTrackingRequestSerializer,responses=PublicTrackingStatusSerializer)
     @action(detail=False,methods=['post'],url_path='public-status',authentication_classes=[])
     def public_status(self,request):

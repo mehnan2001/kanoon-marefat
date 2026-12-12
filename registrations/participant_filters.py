@@ -135,6 +135,8 @@ class ParticipantFilters(serializers.Serializer):
     status=serializers.ChoiceField(choices=['confirmed','awaiting_payment','cancelled'],required=False)
     review_state=serializers.ChoiceField(choices=['approved','awaiting_initial_approval','awaiting_review','needs_correction','rejected','cancelled','awaiting_receipt','expired_initial','expired_payment'],required=False)
     payment_state=serializers.ChoiceField(choices=['free','approved','pending','rejected','awaiting_receipt'],required=False)
+    payment_method=serializers.ChoiceField(choices=['bale','card','unpaid'],required=False)
+    page_size=serializers.ChoiceField(choices=['10','20','50','100'],required=False)
     date_from=serializers.DateField(required=False)
     date_to=serializers.DateField(required=False)
     search=serializers.CharField(required=False,allow_blank=True,max_length=200)
@@ -158,6 +160,10 @@ def filter_participants(queryset,data):
         if key in data: queryset=queryset.filter(**{key:data[key]})
     if 'review_state' in data: queryset=queryset.filter(management_state=data['review_state'])
     if 'payment_state' in data: queryset=queryset.filter(management_payment_state=data['payment_state'])
+    if 'payment_method' in data:
+        method=data['payment_method']
+        if method == 'unpaid': queryset=queryset.exclude(payments__status__in=['approved','pending'])
+        else: queryset=queryset.filter(payments__method=method).distinct()
     zone=ZoneInfo('Asia/Tehran')
     if 'date_from' in data: queryset=queryset.filter(created_at__gte=datetime.combine(data['date_from'],time.min,zone))
     if 'date_to' in data: queryset=queryset.filter(created_at__lte=datetime.combine(data['date_to'],time.max,zone))
@@ -182,4 +188,35 @@ def filter_participants(queryset,data):
 
 def participant_summary(scope):
     return scope.aggregate(total=Count('pk'),approved=Count('pk',filter=Q(management_state='approved')),
-        awaiting_review=Count('pk',filter=Q(management_state='awaiting_review')),needs_correction=Count('pk',filter=Q(management_state='needs_correction')))
+        awaiting_review=Count('pk',filter=Q(management_state='awaiting_review')),needs_correction=Count('pk',filter=Q(management_state='needs_correction')),
+        awaiting_payment=Count('pk',distinct=True,filter=Q(amount__gt=0) & ~Q(payments__status='approved') & ~Q(status='cancelled') & ~Q(review_state__in=['rejected','awaiting_initial_approval','needs_correction','expired_initial','expired_payment'])))
+
+
+def management_payment_projection(registration):
+    """Read-only financial presentation for staff; never mutates payment state."""
+    if registration.amount <= 0:
+        return {'key': 'free', 'label': 'بدون هزینه', 'method': 'free', 'action': 'بدون اقدام'}
+    payments=list(registration.payments.all())
+    approved=next((item for item in payments if item.status == 'approved'), None)
+    if approved:
+        bale=approved.method == 'bale'
+        return {'key': 'bale_success' if bale else 'approved', 'label': 'پرداخت موفق بله' if bale else 'پرداخت تأیید شده', 'method': 'بله' if bale else 'کارت‌به‌کارت', 'action': 'بدون اقدام'}
+    if registration.status == 'cancelled' or registration.review_state == 'rejected':
+        return {'key': 'unpayable', 'label': 'غیرقابل پرداخت', 'method': 'unpaid', 'action': 'بدون اقدام'}
+    if registration.review_state == 'awaiting_initial_approval':
+        return {'key': 'not_allowed', 'label': 'هنوز مجاز به پرداخت نیست', 'method': 'unpaid', 'action': 'بررسی ثبت‌نام'}
+    if registration.review_state == 'needs_correction':
+        return {'key': 'correction', 'label': 'در انتظار اصلاح اطلاعات', 'method': 'unpaid', 'action': 'انتظار اصلاح اطلاعات'}
+    if registration.review_state == 'expired_payment':
+        return {'key': 'expired', 'label': 'مهلت پرداخت پایان یافته', 'method': 'unpaid', 'action': 'بررسی ثبت‌نام'}
+    pending=next((item for item in payments if item.status == 'pending'), None)
+    if pending:
+        if pending.method == 'bale':
+            return {'key': 'payment_review', 'label': 'در حال بررسی پرداخت', 'method': 'بله', 'action': 'بررسی مالی'}
+        if pending.receipt:
+            return {'key': 'receipt_review', 'label': 'در انتظار بررسی رسید', 'method': 'کارت‌به‌کارت', 'action': 'بررسی رسید'}
+        return {'key': 'awaiting_payment', 'label': 'در انتظار پرداخت', 'method': 'پرداخت نشده', 'action': 'انتظار پرداخت'}
+    rejected=next((item for item in payments if item.status == 'rejected'), None)
+    if rejected and rejected.receipt:
+        return {'key': 'receipt_rejected', 'label': 'رسید رد شده', 'method': 'کارت‌به‌کارت', 'action': 'انتظار اصلاح رسید'}
+    return {'key': 'awaiting_payment', 'label': 'در انتظار پرداخت', 'method': 'پرداخت نشده', 'action': 'انتظار پرداخت'}

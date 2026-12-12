@@ -18,12 +18,14 @@ import {
   allPrograms,
   registrationRows,
   paymentStateBadge,
+  paymentMethod,
   paymentRows,
   go,
   confirmAction,
   toast,
   privatePreview,
   bindDownloads,
+  bindImageViewer,
 } from "./shared.js";
 import { download } from "../api.js";
 import { showError, busy, normalizeDigits } from "../ui.js";
@@ -32,16 +34,42 @@ import { toPersianDate, fromPersianDate } from '../persian-date.js';
 function participantHeading(data,program) {
   return pageTitle(program ? `شرکت‌کنندگان ${program.title}` : 'ثبت‌نام‌های کانون',`${fa(data.count)} نتیجه مطابق جست‌وجو و فیلترهای فعلی`,program ? `<a class="button button-outline button-small" href="/admin/programs/${program.id}/edit/">مدیریت برنامه</a>` : '');
 }
-function participantStats(data,program) {
+function participantStatsLegacy(data,program) {
   const stats=data.summary || {};
   const remaining=!program ? 'انتخاب برنامه' : program.registration_enabled===false ? 'بدون ثبت‌نام' : program.capacity_mode==='segmented' ? Object.values(program.group_capacities).filter(group=>group.enabled).map(group=>`${group.label}: ${fa(group.remaining)}`).join(' · ') : program.remaining_capacity==null ? 'نامحدود' : fa(program.remaining_capacity);
   const cards=[['کل ثبت‌نام‌ها',fa(stats.total || 0)],['تأییدشده',fa(stats.approved || 0)],['در انتظار بررسی',fa(stats.awaiting_review || 0)],['نیازمند اصلاح',fa(stats.needs_correction || 0)],['ظرفیت باقی‌مانده',remaining]];
   return `<section class="participant-stats" aria-label="آمار کل برنامه">${cards.map(([label,value])=>`<article class="management-card"><span>${label}</span><strong>${e(value)}</strong></article>`).join('')}</section><p class="editor-note participant-stats-note">آمار ${program ? 'کل این برنامه' : 'همه برنامه‌ها'} مستقل از فیلترهای جدول است؛ ظرفیت، ثبت‌نام‌های مؤثر را در نظر می‌گیرد.</p>`;
 }
+function managementPager(data) {
+  if(!data.next && !data.previous) return `<div class="management-pagination"><span>نمایش ${fa(data.count || 0)} مورد</span></div>`;
+  const current=Number(new URLSearchParams(location.search).get('page') || 1);
+  const pageSize=Number(new URL(data.next || data.previous,location.origin).searchParams.get('page_size') || data.results?.length || 20);
+  const pages=Math.max(1,Math.ceil((data.count || 0)/pageSize));
+  const link=(url,label)=>{const target=new URL(url,location.origin);return `<a class="button button-outline button-small" href="${e(target.pathname+target.search)}">${label}</a>`;};
+  const start=data.count ? ((current-1)*pageSize)+1 : 0, end=Math.min(current*pageSize,data.count||0);
+  return `<div class="management-pagination"><span>نمایش ${fa(start)} تا ${fa(end)} از ${fa(data.count||0)} ثبت‌نام</span><span>صفحه ${fa(current)} از ${fa(pages)}</span>${data.previous ? link(data.previous,'قبلی') : '<span class="pagination-disabled">قبلی</span>'}${data.next ? link(data.next,'بعدی') : '<span class="pagination-disabled">بعدی</span>'}</div>`;
+}
 function participantResults(data,program) {
   const identityFields=data.identity_fields || [];
   const identityLabels={name:'نام شرکت‌کننده',mobile:'موبایل',national_id:'کد ملی'};
-  return `<section class="management-card table-card participant-table">${table(['کد پیگیری',...identityFields.map(key=>identityLabels[key]),'تاریخ ثبت‌نام','گروه','وضعیت ثبت‌نام','وضعیت پرداخت','عملیات'],registrationRows(data.results,{identityFields,showProgram:!program}) || `<tr><td class="table-empty" colspan="${identityFields.length+6}">هیچ ثبت‌نامی با این جست‌وجو و فیلترها پیدا نشد.</td></tr>`,'شرکت‌کنندگان برنامه')}</section>${pager(data)}`;
+  return `<section class="management-card table-card participant-table">${table(['کد پیگیری',...identityFields.map(key=>identityLabels[key]),'تاریخ ثبت‌نام','گروه','وضعیت ثبت‌نام','وضعیت پرداخت','عملیات'],registrationRows(data.results,{identityFields,showProgram:!program}) || `<tr><td class="table-empty" colspan="${identityFields.length+6}">هیچ ثبت‌نامی با این جست‌وجو و فیلترها پیدا نشد.</td></tr>`,'شرکت‌کنندگان برنامه')}</section>${managementPager(data)}`;
+}
+
+/*
+// Compact operational summary: keep the API projection read-only while making
+// the six high-value signals visible above the list.
+function participantStats(data,program) {
+  const stats=data.summary || {};
+  const remaining=!program ? '\u0627\u0646\u062a\u062e\u0627\u0628 \u0628\u0631\u0646\u0627\u0645\u0647' : program.registration_enabled===false ? '\u0628\u062f\u0648\u0646 \u062b\u0628\u062a\u200c\u0646\u0627\u0645' : program.capacity_mode==='segmented' ? Object.values(program.group_capacities).filter(group=>group.enabled).map(group=>`${group.label}: ${fa(group.remaining)}`).join(' \u00b7 ') : program.remaining_capacity==null ? '\u0646\u0627\u0645\u062d\u062f\u0648\u062f' : fa(program.remaining_capacity);
+  const cards=[['\u06a9\u0644 \u062b\u0628\u062a\u200c\u0646\u0627\u0645\u200c\u0647\u0627',fa(stats.total||0)],['\u062f\0631 \u0627\0646\062a\0638\0627\0631 \u0628\0631\0631\0633\06cc',fa(stats.awaiting_review||0)],['\u0646\06cc\0627\0632\0645\0646\062f \u0627\0635\0644\0627\062d',fa(stats.needs_correction||0)],['\062a\0627\06cc\06cc\062f\0634\062f\0647',fa(stats.approved||0)],['\062f\0631 \0627\0646\062a\0638\0627\0631 \067e\0631\062f\0627\062e\062a',fa(stats.awaiting_payment||0)],['\0638\0631\0641\06cc\062a \0628\0627\0642\06cc\200c\0645\0627\0646\062f\0647',remaining]];
+  return `<section class="participant-stats" aria-label="\062e\0644\0627\0635\0647 \u0639\0645\0644\06cc\0627\062a\06cc">${cards.map(([label,value])=>`<article class="management-card"><span>${label}</span><strong>${e(value)}</strong></article>`).join('')}</section><p class="editor-note participant-stats-note">\0627\06cc\0646 \u0634\0627\062e\0635\200c\0647\0627 \0628\0631\0627\06cc \062a\0635\0645\06cc\0645\200c\06af\06cc\0631\06cc \0633\0631\06cc\0639 \0645\062f\06cc\0631 \0645\0646\0627\0633\0628 \0627\0633\062a.</p>`;
+}*/
+
+function participantStats(data,program) {
+  const stats=data.summary || {};
+  const remaining=!program ? 'انتخاب برنامه' : program.registration_enabled===false ? 'بدون ثبت‌نام' : program.capacity_mode==='segmented' ? Object.values(program.group_capacities).filter(group=>group.enabled).map(group=>`${group.label}: ${fa(group.remaining)}`).join(' · ') : program.remaining_capacity==null ? 'نامحدود' : fa(program.remaining_capacity);
+  const cards=[['کل ثبت‌نام‌ها',fa(stats.total||0)],['در انتظار بررسی',fa(stats.awaiting_review||0)],['نیازمند اصلاح',fa(stats.needs_correction||0)],['تأییدشده',fa(stats.approved||0)],['در انتظار پرداخت',fa(stats.awaiting_payment||0)],['ظرفیت باقی‌مانده',remaining]];
+  return `<section class="participant-stats" aria-label="خلاصه عملیاتی">${cards.map(([label,value])=>`<article class="management-card"><span>${label}</span><strong>${e(value)}</strong></article>`).join('')}</section><p class="editor-note participant-stats-note">شاخص‌های کلیدی برای تصمیم‌گیری سریع مدیر نمایش داده می‌شوند.</p>`;
 }
 
 export async function registrationsList() {
@@ -60,11 +88,23 @@ export async function registrationsList() {
       ]})+`<p data-participant-live class="participant-search-notice" role="status" aria-live="polite" hidden></p><div data-participant-results>${participantResults(data,program)}</div>`,
     bind(root) {
       const filters=root.querySelector('#management-filter');
+      const cardFilters=[null,'awaiting_review','needs_correction','approved','awaiting_receipt'];
+      root.querySelectorAll('.participant-stats article').forEach((card,index)=>{
+        card.setAttribute('role','button'); card.tabIndex=0; card.classList.toggle('is-active',index>0 && new URLSearchParams(location.search).get('review_state')===cardFilters[index]);
+        const apply=()=>{const query=new URLSearchParams(location.search); if(index===0) query.delete('review_state'); else query.set('review_state',cardFilters[index]); query.delete('page'); go(location.pathname+'?'+query);};
+        card.addEventListener('click',apply); card.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();apply();}});
+      });
       const reviewFilter=filters?.elements.review_state;
       if(reviewFilter && !reviewFilter.querySelector('option[value="awaiting_initial_approval"]')) {
         reviewFilter.insertBefore(new Option('در انتظار تأیید اولیه','awaiting_initial_approval'), reviewFilter.options[1] || null);
       }
       filters?.querySelector('[type=submit]')?.insertAdjacentHTML('beforebegin',`<div class="participant-date-range"><div class="form-field"><label for="participants-from">از تاریخ ثبت‌نام</label><input type="text" data-persian-picker="date" readonly inputmode="none" placeholder="۱۴۰۵/۰۱/۱۵" id="participants-from" name="date_from" dir="ltr" value="${e(toPersianDate(params.get('date_from')))}"></div><div class="form-field"><label for="participants-to">تا تاریخ ثبت‌نام</label><input type="text" data-persian-picker="date" readonly inputmode="none" placeholder="۱۴۰۵/۰۱/۱۵" id="participants-to" name="date_to" dir="ltr" value="${e(toPersianDate(params.get('date_to')))}"></div><p class="field-help">تاریخ شمسی؛ بازه بر اساس ساعت ایران محاسبه می‌شود.</p></div>`);
+      filters?.querySelector('[type=submit]')?.insertAdjacentHTML('beforebegin',`<select name="payment_method" aria-label="روش پرداخت"><option value="">روش پرداخت</option><option value="bale">بله</option><option value="card">کارت‌به‌کارت</option><option value="unpaid">پرداخت نشده</option></select>`);
+      if(filters?.elements.payment_method) filters.elements.payment_method.value=params.get('payment_method') || '';
+      filters?.querySelector('[type=submit]')?.insertAdjacentHTML('beforebegin',`<select name="page_size" aria-label="تعداد نمایش"><option value="10">۱۰ ردیف</option><option value="20">۲۰ ردیف</option><option value="50">۵۰ ردیف</option><option value="100">۱۰۰ ردیف</option></select>`);
+      if(filters?.elements.page_size) { filters.elements.page_size.value=params.get('page_size') || '20'; filters.elements.page_size.addEventListener('change',()=>{const query=new URLSearchParams(location.search); query.set('page_size',filters.elements.page_size.value); query.delete('page'); go(location.pathname+'?'+query);}); }
+      const dateRange=filters?.querySelector('.participant-date-range');
+      if(dateRange && !dateRange.closest('details')) { const details=document.createElement('details'); details.className='participant-more-filters'; details.open=Boolean(params.get('date_from')||params.get('date_to')); details.innerHTML='<summary>فیلترهای بیشتر</summary>'; dateRange.replaceWith(details); details.append(dateRange); }
       const reset=filters?.querySelector('.filter-reset');
       if(reset && program) reset.href='/admin/registrations/?program='+program.id;
       const from=filters?.elements.date_from,to=filters?.elements.date_to;
@@ -85,6 +125,8 @@ export async function registrationsList() {
 
 function answerValue(field, registration) {
   const value = registration.answers[field.key];
+  if (field.kind === 'date' && value) return e(fa(toPersianDate(String(value)) || String(value)));
+  if (field.kind === 'date') return value ? e(toPersianDate(String(value)) || String(value)) : 'ثبت نشده';
   if (field.kind === "file") {
     const attachment = registration.attachments.findLast(
       (item) => item.field_key === field.key,
@@ -130,6 +172,28 @@ export async function registrationDetails(id) {
         if(decisionCard) { decisionCard.classList.add('registration-decision-card'); sidebar.prepend(decisionCard); }
       }
       bindDecision(root,registration);
+      const historyText={initial_approved:'تأیید اولیه ثبت‌نام',approved:'تأیید نهایی ثبت‌نام',correct:'درخواست اصلاح اطلاعات',correct_information:'اصلاح اطلاعات',correct_receipt:'اصلاح رسید',receipt_received:'دریافت رسید پرداخت',rejected:'رد ثبت‌نام',cancelled:'لغو ثبت‌نام',created:'ثبت درخواست'};
+      root.querySelectorAll('details > summary').forEach(summary=>{ for(const [raw,label] of Object.entries(historyText)){ if(summary.textContent.includes(raw)) summary.textContent=summary.textContent.replace(raw,label); } });
+      root.querySelectorAll('.summary-list > div').forEach(row=>{
+        if(row.querySelector('span')?.textContent.includes('وضعیت پرداخت')) {
+          const value=row.querySelector('strong');
+          if(value) value.innerHTML=paymentStateBadge(registration.payment_presentation || registration.payment_state)+paymentMethod(registration);
+        }
+      });
+      root.querySelectorAll('.registration-detail-layout .table-card tbody tr').forEach((row,index)=>{
+        const payment=registration.payments[index];
+        if(payment && row.cells[2]) row.cells[2].textContent=payment.method==='bale' ? 'بله' : payment.method==='card' ? 'کارت‌به‌کارت' : 'پرداخت آنلاین';
+      });
+      root.querySelectorAll('.snapshot-content .form-rules').forEach(section=>{
+        if(section.closest('details')) return;
+        const details=document.createElement('details'); details.className='snapshot-rules';
+        const heading=section.querySelector('h3'); const summary=document.createElement('summary'); summary.textContent=`${heading?.textContent || 'قوانین'} — مشاهده متن قوانین`;
+        [...section.children].filter(node=>node!==heading).forEach(node=>details.append(node));
+        details.prepend(summary); section.replaceWith(details);
+      });
+      root.querySelectorAll('.snapshot-content [data-download]').forEach(button=>{ const name=button.dataset.filename || ''; const view=button.cloneNode(false); view.removeAttribute('data-download'); view.dataset.imagePreview=button.dataset.download; view.textContent='مشاهده تصویر'; button.textContent='دریافت فایل'; if(name) button.title=name; button.insertAdjacentElement('beforebegin',view); });
+      bindImageViewer(root, download);
+      if(registration.status==='confirmed' || registration.review_state==='approved') root.querySelector('#registration-decision button[value="approve"]')?.remove();
       const deadline=registration.review_state==='awaiting_receipt' ? registration.payment_deadline : null;
       if(deadline || ['expired_initial','expired_payment'].includes(registration.review_state)) {
         const card=document.createElement('section'); card.className='management-card deadline-card';
@@ -221,6 +285,8 @@ export async function paymentDetails(id) {
       `<div class="management-editor-grid"><div><section class="management-card"><div class="card-heading"><div><h2>رسید پرداخت</h2><p>${e(payment.full_name)} · ${e(payment.program_title)}</p></div>${badge(payment.status)}</div>${payment.receipt_url ? `<div class="receipt-preview" id="receipt-preview"><p><span class="spinner"></span> در حال دریافت رسید…</p></div><button class="button button-outline button-small" type="button" data-download="${e(payment.receipt_url)}" data-filename="receipt">${icon("file")}دریافت اصل رسید</button>` : '<div class="receipt-preview"><p>برای این پرداخت، رسید بارگذاری‌شده‌ای وجود ندارد.</p></div>'}</section>${payment.reviewed_at ? `<section class="management-card"><h2>نتیجهٔ بررسی</h2><div class="summary-list"><div><span>وضعیت</span><strong>${badge(payment.status)}</strong></div><div><span>زمان بررسی</span><strong>${date(payment.reviewed_at)}</strong></div></div><p class="editor-note" style="white-space:pre-wrap">${e(payment.review_note || "توضیحی ثبت نشده است.")}</p></section>` : ""}</div><aside class="editor-sidebar"><section class="management-card"><h2>اطلاعات پرداخت</h2><div class="receipt-amount">${money(payment.amount)}</div><div class="summary-list"><div><span>روش پرداخت</span><strong>${payment.method === "card" ? "کارت‌به‌کارت" : "آنلاین"}</strong></div><div><span>ثبت‌نام‌کننده</span><strong>${e(payment.full_name)}</strong></div><div><span>برنامه</span><strong>${e(payment.program_title)}</strong></div><div><span>پیگیری بانکی</span><strong dir="ltr">${e(payment.reference || "—")}</strong></div><div><span>زمان ارسال</span><strong>${date(payment.created_at)}</strong></div>${payment.paid_at ? `<div><span>زمان واریز اعلام‌شده</span><strong>${date(payment.paid_at)}</strong></div>` : ""}</div><a href="/admin/registrations/${payment.registration}/" class="table-link spaced" style="display:block">مشاهدهٔ ثبت‌نام ←</a></section>${canReview ? `<section class="management-card"><h2>ثبت نتیجهٔ بررسی</h2><form id="payment-review"><div class="form-field"><label for="review-note">توضیح ثبت‌نام‌کننده پس از احراز مالکیت (برای رد رسید الزامی)</label><textarea id="review-note" name="note" rows="4" maxlength="2000" placeholder="توضیح برای ثبت‌نام‌کننده…"></textarea></div><p class="editor-note">تأیید رسید، ثبت‌نام را قطعی می‌کند. رد رسید، درخواست اصلاح رسید است و رد نهایی ثبت‌نام نیست؛ برای رد نهایی یا یادداشت داخلی، صفحه ثبت‌نام را باز کنید.</p><div class="form-error" data-error role="alert" hidden></div><div class="review-actions"><button class="button" type="submit" data-approve="true">تأیید رسید</button><button class="button button-danger" type="submit" data-approve="false">رد رسید</button></div></form></section>` : payment.method === "online" ? '<div class="notice">پرداخت آنلاین فقط از طریق استعلام درگاه تأیید می‌شود.</div>' : ""}</aside></div>`,
     async bind(root) {
       bindDownloads(root, download);
+      const receiptDownload=root.querySelector('[data-download]');
+      if(receiptDownload) { const view=receiptDownload.cloneNode(false); view.removeAttribute('data-download'); view.dataset.imagePreview=receiptDownload.dataset.download; view.textContent='مشاهده تصویر'; receiptDownload.textContent='دریافت اصل رسید'; receiptDownload.insertAdjacentElement('beforebegin',view); bindImageViewer(root, download); }
       const form = root.querySelector("#payment-review");
       form?.addEventListener("submit", async (event) => {
         event.preventDefault();

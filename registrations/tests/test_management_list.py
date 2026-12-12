@@ -31,6 +31,8 @@ class ParticipantManagementTests(MediaAPITestCase):
         item=result.data['results'][0]
         self.assertEqual(item['participant_identity'],{'name':'آزاده آزمایشی','mobile':'09123456789','national_id':'0012345678'})
         self.assertEqual(item['payment_state'],'pending')
+        self.assertEqual(item['payment_presentation']['label'],'در انتظار پرداخت')
+        self.assertEqual(item['payment_presentation']['method'],'پرداخت نشده')
         self.assertEqual(result.data['identity_fields'],['name','mobile','national_id'])
         self.row.form_snapshot=[];self.row.save()
         result=self.query()
@@ -80,6 +82,20 @@ class ParticipantManagementTests(MediaAPITestCase):
         self.assertEqual(len(second.data['results']),2)
         self.assertIn('search=98912',result.data['next'])
 
+    def test_management_page_size_is_explicit_and_preserves_filters(self):
+        for index in range(22):
+            Registration.objects.create(program=self.program,amount=0,status='confirmed',registration_group='women')
+        result=self.query(registration_group='women',page_size='10')
+        self.assertEqual(result.data['count'],23)
+        self.assertEqual(len(result.data['results']),10)
+        self.assertIn('page_size=10',result.data['next'])
+        self.assertIn('registration_group=women',result.data['next'])
+        second=self.client.get(result.data['next'])
+        self.assertEqual(len(second.data['results']),10)
+        last=self.client.get(second.data['next'])
+        self.assertEqual(len(last.data['results']),3)
+        self.assertIsNone(last.data['next'])
+
     def test_search_uses_tracking_and_declared_identity_not_compatibility_columns(self):
         for search in [self.row.tracking_code,'آزاده آزمایشی','09123456789','+98 9123456789','۰۰۱۲۳۴۵۶۷۸']:
             with self.subTest(search=search):
@@ -117,7 +133,7 @@ class ParticipantManagementTests(MediaAPITestCase):
         Registration.objects.create(program=self.other,amount=0,status='confirmed')
         result=self.query(search='no-match')
         self.assertEqual(result.data['count'],0)
-        self.assertEqual(result.data['summary'],{'total':3,'approved':1,'awaiting_review':1,'needs_correction':1})
+        self.assertEqual(result.data['summary'],{'total':3,'approved':1,'awaiting_review':1,'needs_correction':1,'awaiting_payment':1})
         self.assertEqual(self.query(review_state='approved',payment_state='free').data['count'],1)
 
     def test_pagination_keeps_all_parameters_and_stable_identity_columns(self):

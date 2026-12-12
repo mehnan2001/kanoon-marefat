@@ -94,8 +94,14 @@ export async function allPrograms() {
   return items;
 }
 export const paymentStateBadge=state=>{
+  if(state && typeof state==='object') return `<span class="status-badge payment-state-${e(state.key)}">${e(state.label)}</span>`;
   const labels={free:'رایگان',awaiting_receipt:'در انتظار رسید',pending:'در انتظار بررسی رسید',approved:'پرداخت تأییدشده',rejected:'رسید ردشده'};
   return `<span class="status-badge payment-state-${e(state)}">${labels[state] || '—'}</span>`;
+};
+export const paymentMethod=r=>{
+  const presentation=r?.payment_presentation;
+  if(!presentation) return '';
+  return `<small class="payment-method payment-method-${e(presentation.method)}">${e(presentation.method)}</small>`;
 };
 export function registrationRows(registrations,options=null) {
   if(!options) return registrations.map(r=>`<tr><td><a class="table-title" href="/admin/registrations/${r.id}/">${e(r.participant_identity?.name || r.tracking_code)}</a>${r.participant_identity?.mobile ? `<small dir="ltr">${e(r.participant_identity.mobile)}</small>` : ''}</td><td>${e(r.program_title)}</td><td>${badge(reviewStatus(r))}</td><td>${date(r.created_at)}</td><td><a class="table-link" href="/admin/registrations/${r.id}/">جزئیات ←</a></td></tr>`).join('');
@@ -105,7 +111,7 @@ export function registrationRows(registrations,options=null) {
     const identity=r.participant_identity || {};
     const back=location.pathname+location.search;
     const detail=`/admin/registrations/${r.id}/?return=${encodeURIComponent(back)}`;
-    return `<tr><td data-label="کد پیگیری"><a class="table-title participant-code" dir="ltr" href="${e(detail)}">${e(r.tracking_code)}</a>${showProgram ? `<small>${e(r.program_title)}</small>` : ''}</td>${identityFields.map(key=>`<td data-label="${labels[key]}" ${key!=='name' ? 'dir="ltr"' : ''}>${e(identity[key] || '—')}</td>`).join('')}<td data-label="تاریخ ثبت‌نام">${date(r.created_at)}</td><td data-label="گروه">${({women:'خانم‌ها',men:'آقایان'})[r.registration_group] || '—'}</td><td data-label="وضعیت ثبت‌نام">${badge(reviewStatus(r))}</td><td data-label="وضعیت پرداخت">${paymentStateBadge(r.payment_state)}</td><td data-label="عملیات"><a class="table-link" href="${e(detail)}">جزئیات و پاسخ‌ها ←</a></td></tr>`;
+    return `<tr><td data-label="کد پیگیری"><a class="table-title participant-code" dir="ltr" href="${e(detail)}">${e(r.tracking_code)}</a>${showProgram ? `<small>${e(r.program_title)}</small>` : ''}</td>${identityFields.map(key=>`<td data-label="${labels[key]}" ${key!=='name' ? 'dir="ltr"' : ''}>${e(identity[key] || '—')}</td>`).join('')}<td data-label="تاریخ ثبت‌نام">${date(r.created_at)}</td><td data-label="گروه">${({women:'خانم‌ها',men:'آقایان'})[r.registration_group] || '—'}</td><td data-label="وضعیت ثبت‌نام">${badge(reviewStatus(r))}</td><td data-label="وضعیت پرداخت">${paymentStateBadge(r.payment_presentation || r.payment_state)}${paymentMethod(r)}</td><td data-label="عملیات"><a class="button button-small" href="${e(detail)}">مدیریت</a></td></tr>`;
   }).join('');
 }
 export function paymentRows(payments) {
@@ -144,4 +150,25 @@ export function bindDownloads(root, download) {
       }
     }),
   );
+}
+
+export function bindImageViewer(root, download) {
+  const targets=[...root.querySelectorAll('[data-image-preview]')];
+  if(!targets.length) return;
+  const dialog=document.createElement('dialog'); dialog.className='management-image-dialog'; dialog.setAttribute('aria-label','مشاهده تصویر');
+  dialog.innerHTML='<div class="image-viewer-head"><strong data-image-title>مشاهده تصویر</strong><button type="button" class="image-viewer-close" aria-label="بستن">×</button></div><div class="image-viewer-stage"><p class="image-viewer-status" data-image-status>در حال دریافت تصویر…</p><img data-image-viewer alt=""></div><div class="image-viewer-toolbar"><button type="button" data-image-action="out">−</button><span data-image-zoom>100٪</span><button type="button" data-image-action="in">+</button><button type="button" data-image-action="reset">اندازه اولیه</button><button type="button" data-image-action="rotate-left">↶</button><button type="button" data-image-action="rotate-right">↷</button><button type="button" data-image-download>دریافت تصویر</button></div>';
+  document.body.append(dialog);
+  const image=dialog.querySelector('[data-image-viewer]'),status=dialog.querySelector('[data-image-status]'),zoomLabel=dialog.querySelector('[data-image-zoom]');
+  let cleanup=null,scale=1,rotation=0,dragging=false,last=[0,0],offset=[0,0],active=null;
+  const render=()=>{image.style.transform=`translate(${offset[0]}px,${offset[1]}px) scale(${scale}) rotate(${rotation}deg)`;zoomLabel.textContent=`${Math.round(scale*100)}٪`;};
+  const close=()=>{dialog.close();document.body.classList.remove('image-viewer-open');cleanup?.();cleanup=null;image.removeAttribute('src');active=null;};
+  const open=async button=>{active=button;scale=1;rotation=0;offset=[0,0];render();dialog.showModal();document.body.classList.add('image-viewer-open');status.hidden=false;image.hidden=true;status.textContent='در حال دریافت تصویر…';dialog.querySelector('[data-image-title]').textContent=button.dataset.imageTitle || button.dataset.filename || 'مشاهده تصویر';try{const preview=await privatePreview(button.dataset.imagePreview);if(active!==button){preview.cleanup();return;}if(!preview.mime.startsWith('image/')) throw new Error('این فایل تصویر قابل نمایش نیست.');cleanup=preview.cleanup;image.src=preview.src;image.alt=button.dataset.imageTitle || 'تصویر مدرک';image.hidden=false;status.hidden=true;render();}catch(error){status.hidden=false;status.textContent=error.message || 'نمایش تصویر ممکن نشد.';}};
+  dialog.querySelector('.image-viewer-close').addEventListener('click',close); dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
+  dialog.querySelectorAll('[data-image-action]').forEach(button=>button.addEventListener('click',()=>{const action=button.dataset.imageAction;if(action==='in')scale=Math.min(4,scale+.25);if(action==='out')scale=Math.max(.5,scale-.25);if(action==='reset'){scale=1;rotation=0;offset=[0,0];}if(action==='rotate-left')rotation-=90;if(action==='rotate-right')rotation+=90;render();}));
+  dialog.querySelector('[data-image-download]').addEventListener('click',()=>{if(active) download(active.dataset.imagePreview,active.dataset.filename || 'image');});
+  image.addEventListener('pointerdown',event=>{if(scale<=1)return;dragging=true;last=[event.clientX,event.clientY];image.setPointerCapture(event.pointerId);});
+  image.addEventListener('pointermove',event=>{if(!dragging)return;offset[0]+=event.clientX-last[0];offset[1]+=event.clientY-last[1];last=[event.clientX,event.clientY];render();});
+  image.addEventListener('pointerup',()=>{dragging=false;});
+  targets.forEach(button=>button.addEventListener('click',()=>open(button)));
+  root.addEventListener('management:destroy',()=>{close();dialog.remove();},{once:true});
 }
