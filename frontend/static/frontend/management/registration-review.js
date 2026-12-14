@@ -66,6 +66,6 @@ export function bindDecision(root,registration) {
 
 function notificationHTML(registration) {
  const labels={pending:'در انتظار ارسال',sending:'در حال ارسال',sent:'ارسال‌شده',failed:'ارسال ناموفق',skipped:'ارسال نشد؛ شماره معتبر موجود نیست'};
- const events={paid_created:'ثبت درخواست',free_confirmed:'تأیید خودکار',receipt_received:'دریافت رسید',approved:'تأیید مدیر',correct_receipt:'اصلاح رسید',correct_information:'اصلاح اطلاعات یا گروه',rejected:'رد نهایی',cancelled:'لغو'};
+ const events={paid_created:'درخواست پرداخت هزینه ثبت‌نام',payment_reminder:'یادآوری پایان مهلت پرداخت',payment_expired:'اطلاع‌رسانی انقضای مهلت پرداخت',free_confirmed:'تأیید خودکار',receipt_received:'دریافت رسید',approved:'تأیید مدیر',correct_receipt:'اصلاح رسید',correct_information:'اصلاح اطلاعات یا گروه',rejected:'رد نهایی',cancelled:'لغو',initial_expired:'انقضای مهلت بررسی'};
  return `<section class="management-card"><h2>اطلاع‌رسانی به ثبت‌نام‌کننده</h2><p class="editor-note">نتیجه ارسال مستقل از نتیجه ثبت‌نام است. پیام‌ها شامل پاسخ‌ها یا یادداشت داخلی نیستند.</p>${registration.notifications?.length ? registration.notifications.map(item=>`<p><strong>${e(events[item.kind] || 'اعلان ثبت‌نام')}</strong> · ${e(labels[item.status] || item.status)} · تلاش: ${item.attempts}</p>`).join('') : '<p class="editor-note">اعلانی برای این سابقه ثبت نشده است.</p>'}</section>`;
 }

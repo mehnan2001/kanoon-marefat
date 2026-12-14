@@ -53,9 +53,16 @@ export function otpTrackPage() {
         if(days) parts.push(`${fa(days)} روز`); if(hours) parts.push(`${fa(hours)} ساعت`); if(minutes) parts.push(`${fa(minutes)} دقیقه`); if(secs || !parts.length) parts.push(`${fa(secs)} ثانیه`);
         return `زمان باقی‌مانده: ${parts.join('، ')}`;
       }
-      function updateRegistrationDeadlineClean(){root.querySelectorAll('[data-registration-deadline]').forEach(node=>{const left=Math.max(0,Math.ceil((statusDeadline-Date.now())/1000));node.textContent=left ? formatRemaining(left) : 'مهلت به پایان رسیده است؛ وضعیت را دوباره بررسی کنید.';});}
+      function formatDeadlineDate(value) {
+        const parsed=new Date(value); if(!Number.isFinite(parsed.getTime())) return '';
+        return new Intl.DateTimeFormat('fa-IR',{dateStyle:'full',timeStyle:'short',timeZone:'Asia/Tehran'}).format(parsed);
+      }
+      function updateRegistrationDeadlineClean(){
+        const left=Math.max(0,Math.ceil((statusDeadline-Date.now())/1000));
+        root.querySelectorAll('[data-registration-deadline]').forEach(node=>{node.textContent=left ? `${formatRemaining(left)} · پایان مهلت: ${formatDeadlineDate(summary?.deadline)}` : 'مهلت به پایان رسیده است؛ وضعیت را دوباره بررسی کنید.';});
+        if(statusDeadline && left===0) root.querySelectorAll('[data-guest-bale],[data-tracking-action="receipt"]').forEach(node=>{node.disabled=true;node.setAttribute('aria-disabled','true');});
+      }
       const interval=setInterval(()=>{tick();updateRegistrationDeadlineClean();},1000);
-      function updateRegistrationDeadline(){root.querySelectorAll('[data-registration-deadline]').forEach(node=>{const left=Math.max(0,Math.ceil((statusDeadline-Date.now())/1000));node.textContent=left ? `زمان باقی‌مانده: ${fa(Math.floor(left/86400))} روز، ${fa(Math.floor(left%86400/3600))} ساعت، ${fa(Math.floor(left%3600/60))} دقیقه و ${fa(left%60)} ثانیه` : 'مهلت به پایان رسیده است؛ وضعیت را دوباره بررسی کنید.';});}
       async function showStatus(data) {
         summary=data;
         const states={
@@ -87,12 +94,12 @@ export function otpTrackPage() {
           if(settings?.bale_configured || settings?.card_enabled){
             const bale=settings?.bale_configured ? `<article class="payment-method-card payment-method-bale"><div class="payment-method-icon">${icon('card')}</div><div class="payment-method-content"><span class="payment-method-badge">پیشنهادی</span><h2>پرداخت در بله</h2><p>هزینه ثبت‌نام را در پیام‌رسان بله پرداخت کنید. پس از تأیید پرداخت، ثبت‌نام شما به‌صورت خودکار نهایی می‌شود.</p><ul><li>نیازمند ورود به اپلیکیشن بله</li><li>بدون نیاز به ارسال رسید</li></ul><button type="button" class="button button-wide" data-guest-bale>پرداخت در بله <span aria-hidden="true">←</span></button></div></article>` : '';
             const card=settings?.card_enabled ? `<article class="payment-method-card payment-method-card-bank"><div class="payment-method-icon">${icon('card')}</div><div class="payment-method-content"><h2>کارت‌به‌کارت</h2><p>مبلغ ثبت‌نام را به شماره کارت زیر واریز کنید.</p><div class="creation-bank"><span>شماره کارت مقصد</span><strong dir="ltr">${e(settings.card_number.replace(/(\d{4})(?=\d)/g,'$1 '))}</strong><p>${e(settings.card_holder)} · ${e(settings.bank_name)}</p><button type="button" class="button button-outline button-small" data-copy="${e(settings.card_number)}">کپی شماره کارت</button></div>${settings.instructions ? `<p class="payment-method-instructions">${e(settings.instructions)}</p>` : ''}<p>پس از واریز، شماره موبایل خود را تأیید کرده و تصویر رسید را ارسال کنید. ثبت‌نام شما پس از بررسی رسید نهایی خواهد شد.</p><button type="button" class="button button-outline button-wide" data-tracking-action="receipt">ارسال رسید پرداخت <span aria-hidden="true">←</span></button></div></article>` : '';
-            result.insertAdjacentHTML('beforeend',`<section class="payment-methods" aria-label="انتخاب روش پرداخت"><div class="payment-methods-heading"><span class="small-label">مبلغ قابل پرداخت</span><strong>${money(data.amount)}</strong></div><div class="payment-method-stack">${bale}${bale && card ? '<div class="payment-method-divider" aria-hidden="true"><span>یا</span></div>' : ''}${card}</div></section>`);
+            result.insertAdjacentHTML('beforeend',`${statusDeadline ? '<p class="tracking-deadline" data-registration-deadline></p>' : ''}<section class="payment-methods" aria-label="انتخاب روش پرداخت"><div class="payment-methods-heading"><span class="small-label">مبلغ قابل پرداخت</span><strong>${money(data.amount)}</strong></div><div class="payment-method-stack">${bale}${bale && card ? '<div class="payment-method-divider" aria-hidden="true"><span>یا</span></div>' : ''}${card}</div></section>`);
             const guestBale=result.querySelector('[data-guest-bale]');
             if(guestBale) guestBale.addEventListener('click',async()=>{guestBale.disabled=true;try{const response=await api('payments/bale-start/',{method:'POST',data:{guest_grant:data.bale_guest_grant}});const target=new URL(response.redirect_url);if(target.protocol!=='https:')throw new Error('لینک بله معتبر نیست.');location.assign(target.href);}catch(error){guestBale.disabled=false;showFormError(result,error);}});
           }
         }
-        if(statusDeadline){result.insertAdjacentHTML('beforeend','<p class="tracking-deadline" data-registration-deadline></p>');updateRegistrationDeadlineClean();}
+        if(statusDeadline){updateRegistrationDeadlineClean();}
         const receiptAction=result.querySelector('[data-tracking-action="receipt"]');
         if(receiptAction){receiptAction.classList.add('button-wide');receiptAction.firstChild.textContent='ارسال رسید پرداخت ';}
         if(pending.created && pending.tracking_code===activeCode) {

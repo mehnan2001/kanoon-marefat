@@ -127,7 +127,9 @@ function answerValue(field, registration) {
   const value = registration.answers[field.key];
   if (field.kind === 'date' && value) {
     const raw=String(value).trim(), normalized=normalizeDigits(raw);
-    const display=/^(13|14)\d{2}[/-]\d{1,2}[/-]\d{1,2}$/.test(normalized) ? normalized : (toPersianDate(normalized) || normalized);
+    const isJalali=/^(13|14)\d{2}[/-]\d{1,2}[/-]\d{1,2}$/.test(normalized);
+    const display=isJalali ? (fromPersianDate(normalized) ? normalized : '') : toPersianDate(normalized);
+    if (!display) return 'تاریخ نامعتبر';
     return e(display.replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[Number(d)]));
   }
   if (field.kind === 'date') return value ? e(toPersianDate(String(value)) || String(value)) : 'ثبت نشده';
@@ -176,7 +178,7 @@ export async function registrationDetails(id) {
         if(decisionCard) { decisionCard.classList.add('registration-decision-card'); sidebar.prepend(decisionCard); }
       }
       bindDecision(root,registration);
-      const historyText={initial_approved:'تأیید اولیه ثبت‌نام',approved:'تأیید نهایی ثبت‌نام',correct:'درخواست اصلاح اطلاعات',correct_information:'اصلاح اطلاعات',correct_receipt:'اصلاح رسید',receipt_received:'دریافت رسید پرداخت',rejected:'رد ثبت‌نام',cancelled:'لغو ثبت‌نام',created:'ثبت درخواست'};
+      const historyText={initial_approved:'تأیید اولیه ثبت‌نام',approved:'تأیید نهایی ثبت‌نام',correct:'درخواست اصلاح اطلاعات',correct_information:'اصلاح اطلاعات',correct_receipt:'اصلاح رسید',receipt_received:'دریافت رسید پرداخت',rejected:'رد ثبت‌نام',cancelled:'لغو ثبت‌نام',created:'ثبت درخواست',payment_reminder:'یادآوری پایان مهلت پرداخت',payment_expired:'اطلاع‌رسانی انقضای مهلت پرداخت',initial_expired:'انقضای مهلت بررسی'};
       root.querySelectorAll('details > summary').forEach(summary=>{ for(const [raw,label] of Object.entries(historyText)){ if(summary.textContent.includes(raw)) summary.textContent=summary.textContent.replace(raw,label); } });
       root.querySelectorAll('.summary-list > div').forEach(row=>{
         if(row.querySelector('span')?.textContent.includes('وضعیت پرداخت')) {
@@ -265,6 +267,7 @@ export async function paymentsList() {
             label: "همهٔ روش‌ها",
             options: [
               ["card", "کارت‌به‌کارت"],
+              ["bale", "پرداخت بله"],
               ["online", "آنلاین"],
             ],
           },
@@ -277,7 +280,9 @@ export async function paymentsList() {
 
 export async function paymentDetails(id) {
   const payment = await api(`payments/${id}/`);
-  const canReview = payment.status === "pending" && payment.method === "card";
+  const canReview = payment.status === "pending" && payment.method === "card" && Boolean(payment.receipt_url);
+  const paymentStatus = payment.status === "rejected" && payment.method === "bale" && payment.error_code === "replaced_by_card"
+    ? '<span class="status-badge state-cancelled">لغوشده</span>' : badge(payment.status);
   return {
     title: "بررسی پرداخت",
     html:

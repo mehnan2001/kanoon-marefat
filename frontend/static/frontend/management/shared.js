@@ -118,7 +118,7 @@ export function paymentRows(payments) {
   return payments
     .map(
       (p) =>
-        `<tr><td><a href="/admin/payments/${p.id}/" class="table-title">${e(p.full_name)}</a><small>${e(p.program_title)}</small></td><td>${money(p.amount)}</td><td>${p.method === "card" ? "کارت‌به‌کارت" : "آنلاین"}</td><td>${badge(p.status)}</td><td>${date(p.created_at)}</td><td><a class="table-link" href="/admin/payments/${p.id}/">${p.status === "pending" ? "بررسی رسید" : "مشاهده"} ←</a></td></tr>`,
+        `<tr><td><a href="/admin/payments/${p.id}/" class="table-title">${e(p.full_name)}</a><small>${e(p.program_title)}</small></td><td>${money(p.amount)}</td><td>${p.method === "card" ? "کارت‌به‌کارت" : p.method === "bale" ? "پرداخت بله" : "پرداخت آنلاین"}</td><td>${p.status === "rejected" && p.method === "bale" && p.error_code === "replaced_by_card" ? '<span class="status-badge state-cancelled">لغوشده</span>' : badge(p.status)}</td><td>${date(p.created_at)}</td><td><a class="table-link" href="/admin/payments/${p.id}/">${p.status === "pending" && p.method === "card" && p.receipt_url ? "بررسی رسید" : "مشاهده"} ←</a></td></tr>`,
     )
     .join("");
 }

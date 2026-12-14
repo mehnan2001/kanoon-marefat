@@ -82,7 +82,7 @@ class PublicTrackingTests(MediaAPITestCase):
                 self.row.status=status;self.row.review_state=review;self.row.save()
                 self.assertEqual(self.lookup().data['state'],state)
         self.row.status='awaiting_payment';self.row.review_state='';self.row.save()
-        Payment.objects.create(registration=self.row,amount=100,status='pending')
+        Payment.objects.create(registration=self.row,amount=100,status='pending',receipt=image_upload())
         self.assertEqual(self.lookup().data['state'],'awaiting_review')
 
     def test_pending_bale_stays_payable_and_is_not_receipt_review(self):

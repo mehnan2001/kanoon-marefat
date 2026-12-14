@@ -1,9 +1,13 @@
 from concurrent.futures import ThreadPoolExecutor
+import io
+from datetime import timedelta
 from threading import Barrier
 
 from django.contrib.auth.models import AnonymousUser
 from django.db import connection, connections
 from django.test import TransactionTestCase
+from django.core import management
+from django.utils import timezone
 from django.urls import reverse
 from rest_framework.exceptions import ValidationError
 
@@ -11,6 +15,7 @@ from core.testing import MediaAPITestCase
 from programs.models import Program, FormField
 from registrations.models import Registration
 from registrations.services import register
+from payments.models import Payment
 
 
 class CapacityTests(MediaAPITestCase):
@@ -45,6 +50,25 @@ class CapacityTests(MediaAPITestCase):
         self.assertEqual(self.submit().status_code,400)
         row.status='cancelled'; row.save()
         self.assertEqual(self.submit().status_code,201)
+
+    def test_expired_unpaid_bale_releases_exactly_one_capacity_slot(self):
+        self.program.capacity=2; self.program.price=100; self.program.save()
+        self.assertEqual(self.submit().status_code,201)
+        first=Registration.objects.order_by('created_at').first()
+        self.assertEqual(self.submit().status_code,201)
+        self.assertEqual(self.client.get(reverse('program-detail',args=[self.program.pk])).data['remaining_capacity'],0)
+        Payment.objects.create(registration=first,amount=100,method=Payment.Method.BALE,
+                               status=Payment.Status.PENDING,expires_at=timezone.now()+timedelta(minutes=10))
+        first.payment_deadline=timezone.now()-timedelta(seconds=1); first.save(update_fields=['payment_deadline'])
+        management.call_command('expire_pending_registrations', verbosity=0, stdout=io.StringIO())
+        first.refresh_from_db()
+        self.assertEqual(first.review_state,'expired_payment')
+        self.assertEqual(self.client.get(reverse('program-detail',args=[self.program.pk])).data['remaining_capacity'],1)
+        management.call_command('expire_pending_registrations', verbosity=0, stdout=io.StringIO())
+        self.assertEqual(self.client.get(reverse('program-detail',args=[self.program.pk])).data['remaining_capacity'],1)
+        self.assertEqual(self.submit().status_code,201)
+        self.assertEqual(self.client.get(reverse('program-detail',args=[self.program.pk])).data['remaining_capacity'],0)
+        self.assertEqual(self.submit().status_code,400)
 
     def test_two_groups_independent_and_server_validated(self):
         self.segmented()

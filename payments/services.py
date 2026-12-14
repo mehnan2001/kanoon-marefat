@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
@@ -15,7 +16,14 @@ def ensure_payable(registration,allow_correction=False,ignore_payment_id=None):
         raise ValidationError('از فرم اصلاح ثبت‌نام برای ارسال موارد مجاز استفاده کنید.')
     if registration.status != Registration.Status.AWAITING_PAYMENT or registration.amount <= 0:
         raise ValidationError('درخواست پرداخت در حال حاضر امکان‌پذیر نیست. لطفاً وضعیت ثبت‌نام را بررسی کنید.')
-    pending = registration.payments.filter(status=Payment.Status.PENDING)
+    if registration.payment_deadline and registration.payment_deadline <= timezone.now():
+        raise ValidationError('مهلت پرداخت این ثبت‌نام به پایان رسیده است.')
+    pending = registration.payments.filter(status=Payment.Status.PENDING).filter(
+        Q(method=Payment.Method.CARD, receipt__gt='') |
+        Q(method=Payment.Method.ONLINE) |
+        Q(method=Payment.Method.BALE, external_transaction_id__gt='') |
+        Q(method=Payment.Method.BALE, error_code__in=['awaiting_bale_inquiry', 'inquiry_failed_or_mismatch'])
+    )
     if ignore_payment_id:
         pending = pending.exclude(pk=ignore_payment_id)
     if pending.exists():
@@ -26,13 +34,14 @@ def ensure_payable(registration,allow_correction=False,ignore_payment_id=None):
 def submit_receipt(*, registration_id, receipt, reference='', paid_at=None,for_correction=False):
     from registrations.review import locked_registration
     _, registration = locked_registration(registration_id)
-    # Starting Bale is not a receipt.  Choosing card-to-card explicitly
-    # supersedes an unfinished Bale attempt while retaining its audit row.
-    registration.payments.filter(method=Payment.Method.BALE, status=Payment.Status.PENDING).update(
-        status=Payment.Status.REJECTED, error_code='replaced_by_card',
-        review_note='پرداخت بله تکمیل نشد و کاربر کارت‌به‌کارت را انتخاب کرد.',
-        reviewed_at=timezone.now(), updated_at=timezone.now())
     ensure_payable(registration,allow_correction=for_correction)
+    # An invoice is not financial evidence.  A real Bale transaction is
+    # deliberately left untouched so a late callback/inquiry remains safe.
+    registration.payments.filter(method=Payment.Method.BALE, status=Payment.Status.PENDING,
+                                 external_transaction_id='', error_code='').update(
+        status=Payment.Status.REJECTED, error_code='replaced_by_card',
+        review_note='صورتحساب بله پرداخت نشد و کاربر کارت‌به‌کارت را انتخاب کرد.',
+        reviewed_at=timezone.now(), updated_at=timezone.now())
     configuration = PaymentConfiguration.objects.filter(pk=1, card_enabled=True).first()
     if not configuration or not configuration.card_number or not configuration.card_holder:
         raise ValidationError('کارت‌به‌کارت هنوز توسط مدیر تنظیم نشده است.')
@@ -56,6 +65,8 @@ def review_payment(*, payment_id, reviewer, approve, note=''):
     payment = Payment.objects.select_for_update().get(pk=payment_id)
     if payment.method != Payment.Method.CARD:
         raise ValidationError('پرداخت آنلاین فقط از طریق استعلام درگاه تأیید می‌شود.')
+    if not payment.receipt:
+        raise ValidationError('برای بررسی رسید، ابتدا باید رسید واقعی کارت‌به‌کارت ارسال شده باشد.')
     if payment.status != Payment.Status.PENDING:
         raise ValidationError('این پرداخت قبلاً بررسی شده است.')
     if registration.status != Registration.Status.AWAITING_PAYMENT:

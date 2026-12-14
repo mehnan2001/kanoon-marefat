@@ -105,6 +105,7 @@ class RegistrationNotification(models.Model):
     text=models.TextField()
     status=models.CharField(max_length=16,default='pending',choices=[('pending','در انتظار ارسال'),('sending','در حال ارسال'),('sent','ارسال‌شده'),('failed','ارسال ناموفق'),('skipped','شماره نامعتبر')])
     attempts=models.PositiveSmallIntegerField(default=0)
+    last_attempt_at=models.DateTimeField(null=True,blank=True)
     error_code=models.CharField(max_length=40,blank=True)
     created_at=models.DateTimeField(auto_now_add=True)
     sent_at=models.DateTimeField(null=True)

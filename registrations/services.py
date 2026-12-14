@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from django.conf import settings
 from django.db import transaction, IntegrityError
 from django.utils import timezone
 from datetime import timedelta
@@ -82,6 +83,8 @@ def register(*, user, program_id, full_name='', phone='', email='', answers=None
                 amount=program.price, status=Registration.Status.AWAITING_PAYMENT if program.price else Registration.Status.CONFIRMED,
                 review_state=('awaiting_initial_approval' if program.price and program.requires_initial_approval else ('' if program.price else 'approved')),
                 initial_approval_deadline=None,
+                payment_deadline=(now + timedelta(hours=settings.REGISTRATION_PAYMENT_DEADLINE_HOURS)
+                                  if program.price and not program.requires_initial_approval else None),
                 eligibility_snapshot={**{key:getattr(program,key) for key in AGE_FIELDS},'starts_at':program.starts_at.isoformat() if program.starts_at else None,
                                       'capacity_mode':program.capacity_mode,'registration_group':registration_group},
             )

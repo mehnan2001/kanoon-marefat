@@ -9,6 +9,9 @@ class NotificationTextTests(SimpleTestCase):
     def setUp(self):
         self.registration = SimpleNamespace(
             tracking_code='0123456789',
+            amount=100,
+            payment_deadline=None,
+            initial_approved_at=None,
             program=SimpleNamespace(title='اردوی نمونه'),
         )
 
@@ -22,9 +25,10 @@ class NotificationTextTests(SimpleTestCase):
             self.assertEqual(text.count('0123456789'), 1, kind)
 
     @override_settings(PUBLIC_BASE_URL='https://example.test/')
-    def test_initial_approval_uses_central_https_tracking_url(self):
+    def test_sms_templates_never_include_tracking_url(self):
         text = notification_text(self.registration, 'initial_approved')
-        self.assertIn('پیگیری و ادامه: https://example.test/track/', text)
+        self.assertNotIn('http://', text)
+        self.assertNotIn('https://', text)
         self.assertEqual(public_tracking_url(), 'https://example.test/track/')
 
     @override_settings(PUBLIC_BASE_URL='http://localhost:8000/')

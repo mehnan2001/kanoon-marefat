@@ -58,6 +58,8 @@ class ManagementOverviewView(PrivateResponseMixin, APIView):
         daily = dict(Registration.objects.filter(created_at__gte=start)
                      .annotate(day=TruncDate('created_at')).values('day').annotate(count=Count('id'))
                      .values_list('day', 'count'))
+        pending_receipts = Payment.objects.filter(status=Payment.Status.PENDING,
+            method=Payment.Method.CARD, receipt__gt='')
         counts = {
             'news': Article.objects.count(),
             'published_news': Article.objects.filter(status=Article.Status.PUBLISHED, published_at__lte=timezone.now()).count(),
@@ -66,12 +68,12 @@ class ManagementOverviewView(PrivateResponseMixin, APIView):
                 .exclude(registration_starts_at__gt=timezone.now()).exclude(registration_ends_at__lte=timezone.now()).count(),
             'registrations': Registration.objects.count(),
             'confirmed_registrations': Registration.objects.filter(status=Registration.Status.CONFIRMED).count(),
-            'pending_payments': Payment.objects.filter(status=Payment.Status.PENDING).count(),
+            'pending_payments': pending_receipts.count(),
             'approved_amount': str(Payment.objects.filter(status=Payment.Status.APPROVED).aggregate(total=Sum('amount'))['total'] or 0),
         }
         return Response({
             'counts': counts,
             'registration_days': [{'date': today - timedelta(days=offset), 'count': daily.get(today - timedelta(days=offset), 0)} for offset in range(6, -1, -1)],
             'recent_registrations': RecentRegistrationSerializer(Registration.objects.select_related('program')[:5], many=True).data,
-            'pending_payments': PaymentSerializer(Payment.objects.filter(status=Payment.Status.PENDING).select_related('registration')[:5], many=True, context={'request': request}).data,
+            'pending_payments': PaymentSerializer(pending_receipts.select_related('registration')[:5], many=True, context={'request': request}).data,
         })

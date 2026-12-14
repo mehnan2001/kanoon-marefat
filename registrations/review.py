@@ -1,6 +1,7 @@
 """Audited decisions and restricted corrections on the original registration."""
 from copy import deepcopy
 
+from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction, connection, OperationalError
 from django.db.models import F
@@ -64,7 +65,7 @@ def decide(*,registration_id,actor,action,reason='',public_message='',internal_n
         if registration.program.requires_initial_approval and registration.review_state == 'awaiting_initial_approval':
             registration.review_state='awaiting_receipt'
             registration.initial_approved_at=timezone.now()
-            registration.payment_deadline=registration.initial_approved_at + timedelta(hours=24)
+            registration.payment_deadline=registration.initial_approved_at + timedelta(hours=settings.REGISTRATION_PAYMENT_DEADLINE_HOURS)
             registration.initial_approval_deadline=None
             event(registration,'initial_approved',actor,reason=reason,public_message=message,scopes=scopes)
             registration.public_message=message
