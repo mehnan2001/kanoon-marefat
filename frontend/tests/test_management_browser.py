@@ -63,12 +63,8 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
         }""")
         self.assertEqual(converted, ['2026-03-21','1405/01/01',None,'2025-03-20','2026-03-21T09:00:00.000Z','1405/01/01 12:30'])
         self.visit('/admin/registrations/')
-        expect(self.page.locator('#participants-from')).to_have_attribute('type','text')
-        self.pick_date('#participants-from', 1405, 1, 1)
-        self.page.locator('#management-filter button[type=submit]').click()
-        expect(self.page).to_have_url(re.compile(r'date_from=2026-03-21'))
-        self.page.reload()
-        expect(self.page.locator('#participants-from')).to_have_value('1405/01/01')
+        expect(self.page.locator('#program-filter')).to_be_visible()
+        expect(self.page.locator('.registration-program-grid')).to_be_visible()
         self.assertFalse(self.errors, self.errors)
 
     def test_appearance_tabs_and_unsaved_changes(self):
@@ -510,14 +506,14 @@ class ManagementBrowserTests(StaticLiveServerTestCase):
         self.page.locator('#management-filter [name=search]').fill('۰۹۱۲۳۴۵۶۷۸۹')
         self.page.locator('[name=registration_group]').select_option('women')
         self.page.locator('[name=review_state]').select_option('awaiting_review')
-        self.page.locator('[name=payment_state]').select_option('pending')
+        self.page.locator('[name=payment_state]').select_option('awaiting_receipt')
         self.pick_date('#participants-from', 1405, 8, 18)
         self.pick_date('#participants-to', 1405, 8, 18)
         self.page.get_by_role('button',name='اعمال فیلتر',exact=True).click()
         expect(self.page.locator('.management-pagination')).to_contain_text('۲۳')
         self.page.get_by_role('link',name='صفحهٔ بعد',exact=True).click()
         expect(self.page.locator('tbody tr')).to_have_count(3)
-        for value in ['page=2','registration_group=women','review_state=awaiting_review','payment_state=pending','date_from=2026-11-09']:
+        for value in ['page=2','registration_group=women','review_state=awaiting_review','payment_state=awaiting_receipt','date_from=2026-11-09']:
             self.assertIn(value,self.page.url)
         self.screenshot('participants-filtered-desktop.png')
         self.page.locator('tbody a.table-link').first.click()

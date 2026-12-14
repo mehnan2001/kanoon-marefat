@@ -6,7 +6,7 @@ from news.views import ArticleViewSet, ArticleImageViewSet, InlineImageUploadVie
 from programs.views import ProgramViewSet
 from registrations.views import RegistrationViewSet
 from payments.views import PaymentViewSet, PaymentConfigurationView, BaleWebhookView
-from frontend.management_api import ManagementOverviewView
+from frontend.management_api import ManagementOverviewView, RegistrationProgramsView
 from sitecontent.views import GalleryImageViewSet
 from sitecontent.prayer_views import PrayerTimesView
 from sitecontent.appearance_views import AppearanceView, AppearanceRegionView, AppearanceLogoView, HomepageHeroImageView, HomepageHeroSlideImageView, HomepageHeroSlideView
@@ -32,6 +32,7 @@ urlpatterns = [
     path('appearance/homepage/hero-slide-image/', HomepageHeroSlideImageView.as_view(), name='appearance-hero-slide-image'),
     path('appearance/homepage/hero-slide/', HomepageHeroSlideView.as_view(), name='appearance-hero-slide'),
     path('management/overview/', ManagementOverviewView.as_view(), name='management-overview'),
+    path('management/registrations/programs/', RegistrationProgramsView.as_view(), name='management-registration-programs'),
     path('auth/', include('accounts.api.urls')),
     path('payment-settings/', PaymentConfigurationView.as_view(), name='payment-settings'),
     path('payments/bale-webhook/<str:webhook_secret>/', BaleWebhookView.as_view(), name='payment-bale-webhook'),

@@ -51,6 +51,25 @@ class ManagementAPITests(MediaAPITestCase):
         self.assertEqual(self.client.get(reverse('registration-list')+'?search=Student').data['count'],0)
         self.assertEqual(self.client.get(reverse('payment-list')+'?status=pending').data['count'],0)
 
+    def test_registration_program_dashboard_is_staff_only_and_program_scoped(self):
+        url=reverse('management-registration-programs')
+        self.assertEqual(self.client.get(url).status_code,401)
+        self.as_staff()
+        response=self.client.get(url)
+        self.assertEqual(response.status_code,200,response.data)
+        self.assertEqual(response.data['count'],1)
+        card=response.data['results'][0]
+        self.assertEqual(card['program']['id'],self.program.pk)
+        self.assertEqual(card['stats']['total'],1)
+        self.assertEqual(card['stats']['receipt_review'],1)
+        self.assertEqual(card['stats']['awaiting_payment'],0)
+        self.assertEqual(card['stats']['action_required'],1)
+        self.assertEqual(self.client.get(url+'?search=not-found').data['count'],0)
+        scoped=self.client.get(reverse('registration-list')+f'?program={self.program.pk}&stat=receipt_review')
+        self.assertEqual(scoped.status_code,200,scoped.data)
+        self.assertEqual(scoped.data['count'],1)
+        self.assertEqual(scoped.data['summary']['receipt_review'],1)
+
     def test_optional_images_can_be_removed_and_new_files_are_validated(self):
         self.as_staff()
         article=Article.objects.create(title='News',body='Body',cover=image_upload('cover.png'))
