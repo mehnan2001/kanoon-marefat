@@ -8,7 +8,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from programs.models import Program
-from registrations.expiration import expire_registration, remind_payment
+from registrations.expiration import expire_registration, expiration_reason, remind_payment
 from registrations.models import Registration, RegistrationNotification
 from payments.services import ensure_payable
 from payments.models import Payment
@@ -52,6 +52,22 @@ class TwoStepExpirationTests(TestCase):
         self.assertEqual(notice.kind, 'payment_expired')
         self.assertIn(row.tracking_code, notice.text)
 
+    @patch('registrations.expiration.timezone.now')
+    def test_command_dry_run_does_not_change_registration_payment_or_outbox(self, mocked_now):
+        mocked_now.return_value = self.now
+        row = self.registration('', payment_deadline=self.now - timedelta(seconds=1))
+        before_registration = dict(Registration.objects.values().get(pk=row.pk))
+        before_notifications = list(RegistrationNotification.objects.values_list('pk', 'status'))
+        before_payments = list(Payment.objects.values_list('pk', 'status'))
+        output = io.StringIO()
+        management.call_command('expire_pending_registrations', '--dry-run', verbosity=0, stdout=output)
+        row.refresh_from_db()
+        self.assertEqual(expiration_reason(row, now=self.now), 'eligible')
+        self.assertEqual(dict(Registration.objects.values().get(pk=row.pk)), before_registration)
+        self.assertEqual(list(RegistrationNotification.objects.values_list('pk', 'status')), before_notifications)
+        self.assertEqual(list(Payment.objects.values_list('pk', 'status')), before_payments)
+        self.assertIn('dry-run', output.getvalue())
+
     def test_pending_receipt_is_not_expired(self):
         row = self.registration('awaiting_review',
                                 payment_deadline=self.now - timedelta(seconds=1))
@@ -59,6 +75,15 @@ class TwoStepExpirationTests(TestCase):
         self.assertFalse(expire_registration(row.pk, now=self.now))
         row.refresh_from_db()
         self.assertEqual(row.status, Registration.Status.AWAITING_PAYMENT)
+
+    def test_approved_payment_is_never_expired_even_if_registration_is_historically_inconsistent(self):
+        row = self.registration('', payment_deadline=self.now - timedelta(seconds=1))
+        Payment.objects.create(registration=row, amount=100, status=Payment.Status.APPROVED,
+                               method=Payment.Method.BALE)
+        self.assertFalse(expire_registration(row.pk, now=self.now))
+        row.refresh_from_db()
+        self.assertEqual(row.status, Registration.Status.AWAITING_PAYMENT)
+        self.assertEqual(expiration_reason(row, now=self.now), 'approved_payment_present')
 
     def test_payment_is_blocked_before_initial_approval(self):
         row = self.registration('awaiting_initial_approval')
