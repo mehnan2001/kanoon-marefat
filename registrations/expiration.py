@@ -9,24 +9,55 @@ from payments.models import Payment
 from .review import locked_registration, event
 
 
-@transaction.atomic
-def expire_registration(registration_id, *, now=None):
+def expiration_reason(registration, *, now=None):
+    """Return the reason a registration is or is not expirable, without writes."""
     now = now or timezone.now()
-    program, registration = locked_registration(registration_id)
     if registration.status == Registration.Status.CANCELLED:
-        return False
+        return 'cancelled'
     if registration.review_state not in {'', 'awaiting_receipt'}:
-        return False
-    if not registration.payment_deadline or registration.payment_deadline > now:
-        return False
-    # A submitted card receipt, or a Bale transaction already handed to the
-    # provider, must be settled before expiry can cancel the registration.
+        return 'review_state_not_expirable'
+    if not registration.payment_deadline:
+        return 'missing_deadline'
+    if registration.payment_deadline > now:
+        return 'deadline_not_reached'
+    if registration.payments.filter(status=Payment.Status.APPROVED).exists():
+        return 'approved_payment_present'
     if registration.payments.filter(status=Payment.Status.PENDING).filter(
         Q(method=Payment.Method.CARD, receipt__gt='') |
         Q(method=Payment.Method.ONLINE) |
         Q(method=Payment.Method.BALE, external_transaction_id__gt='') |
         Q(method=Payment.Method.BALE, error_code__in=['awaiting_bale_inquiry', 'inquiry_failed_or_mismatch'])
     ).exists():
+        return 'financial_evidence_pending'
+    return 'eligible'
+
+
+def reminder_reason(registration, *, now=None):
+    """Return whether the exact reminder path would enqueue a reminder."""
+    now = now or timezone.now()
+    if (registration.status != Registration.Status.AWAITING_PAYMENT or registration.amount <= 0 or
+            registration.review_state not in {'', 'awaiting_receipt'} or not registration.payment_deadline or
+            registration.payment_deadline <= now or
+            registration.payments.filter(status=Payment.Status.APPROVED).exists()):
+        return 'not_remindable'
+    if registration.payments.filter(status=Payment.Status.PENDING).filter(
+        Q(method=Payment.Method.CARD, receipt__gt='') |
+        Q(method=Payment.Method.ONLINE) |
+        Q(method=Payment.Method.BALE, external_transaction_id__gt='') |
+        Q(method=Payment.Method.BALE, error_code__in=['awaiting_bale_inquiry', 'inquiry_failed_or_mismatch'])
+    ).exists():
+        return 'financial_evidence_pending'
+    key=f'payment-reminder:{registration.payment_deadline.isoformat()}'
+    if registration.notifications.filter(event_key=key).exists():
+        return 'already_queued'
+    return 'eligible'
+
+
+@transaction.atomic
+def expire_registration(registration_id, *, now=None):
+    now = now or timezone.now()
+    program, registration = locked_registration(registration_id)
+    if expiration_reason(registration, now=now) != 'eligible':
         return False
     state = 'expired_payment'
     action = 'payment_expired'
@@ -49,17 +80,7 @@ def expire_registration(registration_id, *, now=None):
 def remind_payment(registration_id, *, now=None):
     now = now or timezone.now()
     program, registration = locked_registration(registration_id)
-    if (registration.status != Registration.Status.AWAITING_PAYMENT or registration.amount <= 0 or
-            registration.review_state not in {'', 'awaiting_receipt'} or not registration.payment_deadline or
-            registration.payment_deadline <= now or
-            registration.payments.filter(status=Payment.Status.APPROVED).exists()):
-        return False
-    if registration.payments.filter(status=Payment.Status.PENDING).filter(
-        Q(method=Payment.Method.CARD, receipt__gt='') |
-        Q(method=Payment.Method.ONLINE) |
-        Q(method=Payment.Method.BALE, external_transaction_id__gt='') |
-        Q(method=Payment.Method.BALE, error_code__in=['awaiting_bale_inquiry', 'inquiry_failed_or_mismatch'])
-    ).exists():
+    if reminder_reason(registration, now=now) != 'eligible':
         return False
     from .notifications import queue_notification
     key=f'payment-reminder:{registration.payment_deadline.isoformat()}'
