@@ -267,6 +267,7 @@ export async function paymentsList() {
             label: "همهٔ روش‌ها",
             options: [
               ["card", "کارت‌به‌کارت"],
+              ["bale", "پرداخت بله"],
               ["online", "آنلاین"],
             ],
           },
@@ -279,7 +280,9 @@ export async function paymentsList() {
 
 export async function paymentDetails(id) {
   const payment = await api(`payments/${id}/`);
-  const canReview = payment.status === "pending" && payment.method === "card";
+  const canReview = payment.status === "pending" && payment.method === "card" && Boolean(payment.receipt_url);
+  const paymentStatus = payment.status === "rejected" && payment.method === "bale" && payment.error_code === "replaced_by_card"
+    ? '<span class="status-badge state-cancelled">لغوشده</span>' : badge(payment.status);
   return {
     title: "بررسی پرداخت",
     html:

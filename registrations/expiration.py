@@ -22,7 +22,10 @@ def expire_registration(registration_id, *, now=None):
     # A submitted card receipt, or a Bale transaction already handed to the
     # provider, must be settled before expiry can cancel the registration.
     if registration.payments.filter(status=Payment.Status.PENDING).filter(
-        Q(method=Payment.Method.CARD) | Q(method=Payment.Method.BALE, external_transaction_id__gt='')
+        Q(method=Payment.Method.CARD, receipt__gt='') |
+        Q(method=Payment.Method.ONLINE) |
+        Q(method=Payment.Method.BALE, external_transaction_id__gt='') |
+        Q(method=Payment.Method.BALE, error_code__in=['awaiting_bale_inquiry', 'inquiry_failed_or_mismatch'])
     ).exists():
         return False
     state = 'expired_payment'
@@ -52,7 +55,10 @@ def remind_payment(registration_id, *, now=None):
             registration.payments.filter(status=Payment.Status.APPROVED).exists()):
         return False
     if registration.payments.filter(status=Payment.Status.PENDING).filter(
-        Q(method=Payment.Method.CARD) | Q(method=Payment.Method.BALE, external_transaction_id__gt='')
+        Q(method=Payment.Method.CARD, receipt__gt='') |
+        Q(method=Payment.Method.ONLINE) |
+        Q(method=Payment.Method.BALE, external_transaction_id__gt='') |
+        Q(method=Payment.Method.BALE, error_code__in=['awaiting_bale_inquiry', 'inquiry_failed_or_mismatch'])
     ).exists():
         return False
     from .notifications import queue_notification

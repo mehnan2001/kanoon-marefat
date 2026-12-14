@@ -30,7 +30,7 @@ class ParticipantManagementTests(MediaAPITestCase):
         self.assertEqual(result.status_code,200,result.data)
         item=result.data['results'][0]
         self.assertEqual(item['participant_identity'],{'name':'آزاده آزمایشی','mobile':'09123456789','national_id':'0012345678'})
-        self.assertEqual(item['payment_state'],'pending')
+        self.assertEqual(item['payment_state'],'awaiting_receipt')
         self.assertEqual(item['payment_presentation']['label'],'در انتظار پرداخت')
         self.assertEqual(item['payment_presentation']['method'],'پرداخت نشده')
         self.assertEqual(result.data['identity_fields'],['name','mobile','national_id'])
@@ -107,7 +107,7 @@ class ParticipantManagementTests(MediaAPITestCase):
 
     def test_combined_group_review_payment_date_search_filters(self):
         Registration.objects.filter(pk=self.row.pk).update(created_at=datetime(2026,11,8,0,10,tzinfo=ZoneInfo('Asia/Tehran')))
-        filters={'registration_group':'women','review_state':'awaiting_review','payment_state':'pending',
+        filters={'registration_group':'women','review_state':'awaiting_review','payment_state':'awaiting_receipt',
             'date_from':'2026-11-08','date_to':'2026-11-08','search':'آزاده'}
         result=self.query(**filters)
         self.assertEqual(result.status_code,200,result.data);self.assertEqual(result.data['count'],1)
@@ -120,7 +120,7 @@ class ParticipantManagementTests(MediaAPITestCase):
 
     def test_payment_state_uses_effective_history_without_duplicate_rows(self):
         Payment.objects.create(registration=self.row,amount=100,status='rejected')
-        self.assertEqual(self.query(payment_state='pending').data['count'],1)
+        self.assertEqual(self.query(payment_state='awaiting_receipt').data['count'],1)
         Payment.objects.create(registration=self.row,amount=100,status='approved')
         result=self.query(payment_state='approved')
         self.assertEqual(result.data['count'],1)

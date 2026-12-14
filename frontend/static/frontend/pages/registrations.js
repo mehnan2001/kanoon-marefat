@@ -19,6 +19,7 @@ import {
 import { navigate } from "../router.js";
 import { programSummary, registrationAvailability } from "./catalog.js";
 import { loginRequired } from "./auth.js";
+import { toPersianDate, fromPersianDate } from "../persian-date.js";
 
 import { formHTML, bindForm, DISPLAY_KINDS, contentBlock } from "../form-renderer.js";
 import { showFormError as showError, clearFieldErrors } from "../form-feedback.js";
@@ -103,6 +104,16 @@ function answerDisplay(field, value, registration) {
       : "—";
   }
   if (field.kind === "acceptance") return value === true ? "قوانین پذیرفته شد" : "پذیرفته نشده";
+  if (field.kind === "date") {
+    const raw = String(value ?? "").trim();
+    const jalali = raw.match(/^[۰-۹٠-٩0-9]{4}[/-][۰-۹٠-٩0-9]{1,2}[/-][۰-۹٠-٩0-9]{1,2}$/);
+    if (jalali) {
+      const iso = fromPersianDate(raw);
+      return iso ? e(toPersianDate(iso)) : "—";
+    }
+    const iso = raw.match(/^\d{4}-\d{2}-\d{2}$/) ? raw : null;
+    return iso ? e(toPersianDate(iso)) : "—";
+  }
   if (typeof value === "boolean") return value ? "بله" : "خیر";
   if (Array.isArray(value)) return e(value.join("، "));
   return value === undefined ? "—" : e(value);
@@ -144,13 +155,17 @@ export async function registrationDetail(id) {
       ? await api("payment-settings/").catch(() => null)
       : null;
   const progress = registration.status === "cancelled" ? "" : `<ol class="registration-progress" aria-label="مراحل ثبت‌نام"><li class="done"><span>۱</span>ثبت اطلاعات</li><li class="${reviewStatus(registration) === "confirmed" ? "done" : "current"}"><span>۲</span>${Number(registration.amount) > 0 ? "پرداخت و بررسی" : "بررسی ثبت‌نام"}</li><li class="${reviewStatus(registration) === "confirmed" ? "done" : ""}"><span>۳</span>تأیید نهایی</li></ol>`;
-  const state=reviewStatus(registration);
+  let state=reviewStatus(registration);
+  const financialEvidence=payments.some(p=>p.status==='approved' ||
+    (p.status==='pending' && (p.method==='online' || (p.method==='card' && p.receipt_url) ||
+      (p.method==='bale' && (p.external_transaction_id || ['awaiting_bale_inquiry','inquiry_failed_or_mismatch'].includes(p.error_code))))));
+  if(state==='awaiting_receipt' && registration.payment_deadline && new Date(registration.payment_deadline).getTime() <= Date.now() && !financialEvidence) state='expired_payment';
   const tokenPanel=`<section class="panel tracking-reference"><h2>کد پیگیری ثبت‌نام</h2><strong class="tracking-code" dir="ltr">${e(registration.tracking_code)}</strong><button class="button button-outline button-small" type="button" data-copy="${e(registration.tracking_code)}">کپی کد پیگیری</button><p class="hint">کد پیگیری را نزد خود نگه دارید.</p><a href="/track/" class="text-link">بازگشت به پیگیری ثبت‌نام</a><div class="register-another"><p>${state==='awaiting_receipt' ? 'ابتدا پرداخت این شرکت‌کننده را تکمیل کنید و کد پیگیری او را نگه دارید.' : 'برای شرکت‌کننده بعدی یک فرم تازه باز کنید.'}</p><a class="button button-outline" href="/programs/${registration.program}/register/?new=1">ثبت‌نام فرد دیگر در همین برنامه</a></div></section>`;
 
   const outcomes={confirmed:['ثبت‌نام شما نهایی شد!','از همراهی شما خوشحالیم. مشتاق دیدارتان هستیم.'],awaiting_receipt:['یک قدم تا تکمیل ثبت‌نام','برای نهایی شدن ثبت‌نام، روش پرداخت خود را انتخاب کنید.'],awaiting_review:[pending?.method==='card' && registration.review_history?.at(-1)?.action==='receipt_submitted' ? 'رسید پرداخت دریافت شد' : 'در حال بررسی پرداخت','رسید پرداخت شما دریافت شد و در انتظار بررسی مسئول ثبت‌نام است.'],needs_correction:['لطفاً ثبت‌نام خود را تکمیل کنید','برای ادامه ثبت‌نام، توضیحات اعلام‌شده را مشاهده و موارد لازم را اصلاح کنید.'],rejected:['درخواست ثبت‌نام تأیید نشد','برای اطلاع از علت، توضیحات مسئول ثبت‌نام را مشاهده کنید.'],cancelled:['ثبت‌نام شما لغو شد','این ثبت‌نام دیگر فعال نیست.']};
   outcomes.awaiting_initial_approval=['در انتظار بررسی ثبت‌نام','درخواست شما ثبت شده است. نتیجه بررسی از طریق پیامک و صفحه پیگیری اعلام خواهد شد.'];
   outcomes.expired_initial=['مهلت بررسی به پایان رسید','بررسی اولیه ثبت‌نام در مهلت تعیین‌شده انجام نشد و ظرفیت آن آزاد شد.'];
-  outcomes.expired_payment=['مهلت پرداخت به پایان رسید','ثبت‌نام شما در مهلت تعیین‌شده تکمیل نشد و ظرفیت آن آزاد شد.'];
+  outcomes.expired_payment=['مهلت پرداخت به پایان رسید','مهلت پرداخت به پایان رسیده است؛ آزادسازی ظرفیت پس از پردازش سامانه انجام می‌شود.'];
   const [headline,description]=outcomes[state] || outcomes.awaiting_review;
   const outcome=`<section class="outcome-card outcome-${e(state)}" role="status"><div class="outcome-symbol">${icon(state==='confirmed' ? 'check' : 'clock')}</div><div><span class="small-label">${e(registration.program_title)}</span><h2>${e(headline)}</h2><p>${e(description)}</p></div></section>`;
   const paymentAction=state==='awaiting_receipt' && Number(registration.amount)>0 ? `<section class="panel payment-action"><div class="payment-action-heading"><div><span class="small-label">مرحله پرداخت</span><h2>پرداخت کارت‌به‌کارت</h2></div><strong class="price">${money(registration.amount)}</strong></div>${receiptForm(registration,settings)}</section>` : '';

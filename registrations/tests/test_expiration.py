@@ -12,6 +12,7 @@ from registrations.expiration import expire_registration, remind_payment
 from registrations.models import Registration, RegistrationNotification
 from payments.services import ensure_payable
 from payments.models import Payment
+from core.testing import image_upload
 
 
 class TwoStepExpirationTests(TestCase):
@@ -54,7 +55,7 @@ class TwoStepExpirationTests(TestCase):
     def test_pending_receipt_is_not_expired(self):
         row = self.registration('awaiting_review',
                                 payment_deadline=self.now - timedelta(seconds=1))
-        Payment.objects.create(registration=row, amount=100, status=Payment.Status.PENDING)
+        Payment.objects.create(registration=row, amount=100, status=Payment.Status.PENDING, receipt=image_upload())
         self.assertFalse(expire_registration(row.pk, now=self.now))
         row.refresh_from_db()
         self.assertEqual(row.status, Registration.Status.AWAITING_PAYMENT)
@@ -88,7 +89,7 @@ class TwoStepExpirationTests(TestCase):
         self.assertFalse(remind_payment(row.pk, now=self.now))
         self.assertEqual(row.notifications.filter(kind='payment_reminder').count(), 1)
         Payment.objects.create(registration=row, amount=100, status=Payment.Status.PENDING,
-                               method=Payment.Method.CARD)
+                               method=Payment.Method.CARD, receipt=image_upload())
         self.assertFalse(remind_payment(row.pk, now=self.now))
 
     def test_expiration_waits_for_bale_transaction_inquiry(self):

@@ -149,7 +149,14 @@ class ParticipantFilters(serializers.Serializer):
 
 def with_states(queryset):
     payments=Payment.objects.filter(registration_id=OuterRef('pk'))
-    queryset=queryset.annotate(_paid=Exists(payments.filter(status='approved')),_pending=Exists(payments.filter(status='pending')),_rejected=Exists(payments.filter(status='rejected')))
+    meaningful_pending=payments.filter(status='pending').filter(
+        Q(method=Payment.Method.CARD, receipt__gt='') |
+        Q(method=Payment.Method.ONLINE) |
+        Q(method=Payment.Method.BALE, external_transaction_id__gt='') |
+        Q(method=Payment.Method.BALE, error_code__in=['awaiting_bale_inquiry','inquiry_failed_or_mismatch']))
+    queryset=queryset.annotate(_paid=Exists(payments.filter(status='approved')),
+        _pending=Exists(meaningful_pending),
+        _rejected=Exists(payments.filter(status='rejected', method=Payment.Method.CARD, receipt__gt='')))
     return queryset.annotate(
         management_payment_state=Case(When(amount__lte=0,then=Value('free')),When(_paid=True,then=Value('approved')),When(_pending=True,then=Value('pending')),When(_rejected=True,then=Value('rejected')),default=Value('awaiting_receipt'),output_field=models.CharField()),
     management_state=Case(When(review_state__in=['expired_initial','expired_payment'],then=F('review_state')),When(status='cancelled',review_state='rejected',then=Value('rejected')),When(status='cancelled',then=Value('cancelled')),When(review_state__in=['awaiting_initial_approval','needs_correction','awaiting_review','awaiting_receipt'],then=F('review_state')),When(status='confirmed',then=Value('approved')),When(_pending=True,then=Value('awaiting_review')),default=Value('awaiting_receipt'),output_field=models.CharField()))
@@ -219,4 +226,6 @@ def management_payment_projection(registration):
     rejected=next((item for item in payments if item.status == 'rejected'), None)
     if rejected and rejected.receipt:
         return {'key': 'receipt_rejected', 'label': 'رسید رد شده', 'method': 'کارت‌به‌کارت', 'action': 'انتظار اصلاح رسید'}
+    if rejected and rejected.method == Payment.Method.BALE and rejected.error_code in {'replaced_by_card','expired','cancelled'}:
+        return {'key': 'bale_cancelled', 'label': 'صورتحساب بله لغوشده', 'method': 'بله', 'action': 'بدون اقدام'}
     return {'key': 'awaiting_payment', 'label': 'در انتظار پرداخت', 'method': 'پرداخت نشده', 'action': 'انتظار پرداخت'}
