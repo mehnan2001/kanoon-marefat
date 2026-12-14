@@ -32,7 +32,7 @@ import { showError, busy, normalizeDigits } from "../ui.js";
 import { toPersianDate, fromPersianDate } from '../persian-date.js';
 
 function participantHeading(data,program) {
-  return pageTitle(program ? `شرکت‌کنندگان ${program.title}` : 'ثبت‌نام‌های کانون',`${fa(data.count)} نتیجه مطابق جست‌وجو و فیلترهای فعلی`,program ? `<a class="button button-outline button-small" href="/admin/programs/${program.id}/edit/">مدیریت برنامه</a>` : '');
+  return pageTitle(program ? `شرکت‌کنندگان ${program.title}` : 'ثبت‌نام‌های کانون',`${fa(data.count)} نتیجه مطابق جست‌وجو و فیلترهای فعلی`,program ? `<a class="button button-outline button-small" href="/admin/registrations/">بازگشت به فهرست برنامه‌ها</a><a class="button button-outline button-small" href="/admin/programs/${program.id}/edit/">مدیریت برنامه</a>` : '');
 }
 function participantStatsLegacy(data,program) {
   const stats=data.summary || {};
@@ -68,12 +68,28 @@ function participantStats(data,program) {
 function participantStats(data,program) {
   const stats=data.summary || {};
   const remaining=!program ? 'انتخاب برنامه' : program.registration_enabled===false ? 'بدون ثبت‌نام' : program.capacity_mode==='segmented' ? Object.values(program.group_capacities).filter(group=>group.enabled).map(group=>`${group.label}: ${fa(group.remaining)}`).join(' · ') : program.remaining_capacity==null ? 'نامحدود' : fa(program.remaining_capacity);
-  const cards=[['کل ثبت‌نام‌ها',fa(stats.total||0)],['در انتظار بررسی',fa(stats.awaiting_review||0)],['نیازمند اصلاح',fa(stats.needs_correction||0)],['تأییدشده',fa(stats.approved||0)],['در انتظار پرداخت',fa(stats.awaiting_payment||0)],['ظرفیت باقی‌مانده',remaining]];
-  return `<section class="participant-stats" aria-label="خلاصه عملیاتی">${cards.map(([label,value])=>`<article class="management-card"><span>${label}</span><strong>${e(value)}</strong></article>`).join('')}</section><p class="editor-note participant-stats-note">شاخص‌های کلیدی برای تصمیم‌گیری سریع مدیر نمایش داده می‌شوند.</p>`;
+  const cards=[['کل ثبت‌نام‌ها',fa(stats.total||0),null],['در انتظار تأیید اولیه',fa(stats.initial ?? stats.awaiting_initial_approval ?? 0),'initial'],['در انتظار پرداخت',fa(stats.awaiting_payment||0),'awaiting_payment'],['در انتظار بررسی رسید',fa(stats.receipt_review||0),'receipt_review'],['ثبت‌نام نهایی‌شده',fa(stats.approved||0),'approved'],['نیازمند اصلاح',fa(stats.needs_correction||0),'needs_correction'],['لغوشده و منقضی‌شده',fa(stats.closed||0),'closed']];
+  const active=Number(program?.active_registration_count || 0), finalCount=Number(stats.approved || 0), temporary=Math.max(0,active-finalCount);
+  const groups=program?.capacity_mode==='segmented' ? Object.entries(program.group_capacities||{}).filter(([,group])=>group.enabled) : [];
+  const capacityData=stats.capacity_groups || {};
+  const progress=(used,total)=>total==null ? '' : `<div class="capacity-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${e(total)}" aria-valuenow="${e(Math.min(used,total))}"><span style="width:${Math.min(100,total ? (used/total)*100 : 0)}%"></span></div>`;
+  const groupCards=groups.map(([key,group])=>{const values=capacityData[key] || {active:group.count||0,approved:0,temporary:group.count||0};return `<article class="capacity-group-card"><h3>${e(group.label)}</h3><div class="capacity-metrics"><span>ظرفیت کل<strong>${fa(group.capacity)}</strong></span><span class="capacity-final">قطعی‌شده<strong>${fa(values.approved)}</strong></span><span class="capacity-temporary">رزرو موقت<strong>${fa(values.temporary)}</strong></span><span>باقی‌مانده<strong>${fa(group.remaining)}</strong></span></div>${progress(values.active,group.capacity)}</article>`}).join('');
+  const capacityBody=groups.length ? `<div class="capacity-group-grid">${groupCards}</div>` : `<div class="capacity-metrics capacity-shared-metrics"><span>ظرفیت کل<strong>${program?.capacity==null ? 'نامحدود' : fa(program.capacity)}</strong></span><span class="capacity-final">قطعی‌شده<strong>${program?.capacity==null ? fa(finalCount) : fa(finalCount)}</strong></span><span class="capacity-temporary">رزرو موقت<strong>${program?.capacity==null ? fa(temporary) : fa(temporary)}</strong></span><span>باقی‌مانده<strong>${e(remaining)}</strong></span></div>${program?.capacity!=null ? progress(active,program.capacity) : ''}`;
+  return `<section class="participant-stats participant-stats-seven" aria-label="آمار ثبت‌نام‌های برنامه">${cards.map(([label,value,stat])=>`<article class="management-card${stat && new URLSearchParams(location.search).get('stat')===stat ? ' is-active' : ''}" data-stat-card="${stat||''}" tabindex="${stat ? 0 : -1}" ${stat ? 'role="button"' : ''}><span>${label}</span><strong>${e(value)}</strong></article>`).join('')}</section><section class="management-card capacity-summary"><div class="capacity-summary-heading"><h2>${groups.length ? 'ظرفیت گروهی' : program?.capacity==null ? 'ظرفیت نامحدود' : 'ظرفیت عمومی'}</h2><p class="editor-note">مبنای محاسبه، سرویس ظرفیت برنامه است و ثبت‌نام لغوشده در آن لحاظ نمی‌شود.</p></div>${capacityBody}</section>`;
 }
 
-export async function registrationsList() {
+export async function registrationPrograms() {
+  const params=new URLSearchParams(location.search), data=await api('management/registrations/programs/?'+params);
+  return {title:'برنامه‌ها و ثبت‌نام‌ها',html:`<div class="management-page-heading"><div><h1>مدیریت ثبت‌نام‌ها</h1><p>${fa(data.count)} برنامه در سامانه</p></div></div><form class="management-filters" id="program-filter"><div class="filter-search">${icon('search')}<input name="search" value="${e(params.get('search')||'')}" placeholder="جست‌وجوی عنوان برنامه…" aria-label="جست‌وجوی برنامه"></div><button type="submit" class="button button-small">جست‌وجو</button>${params.get('search') ? '<a class="filter-reset" href="/admin/registrations/">حذف جست‌وجو</a>' : ''}</form><div class="registration-program-grid" data-program-grid>${data.results.map(item=>{const p=item.program,s=item.stats;const remaining=p.capacity_mode==='segmented' ? Object.values(p.group_capacities||{}).filter(group=>group.enabled).map(group=>`${group.label}: ${fa(group.remaining)}`).join(' · ') : p.remaining_capacity==null ? 'نامحدود' : fa(p.remaining_capacity);return `<article class="management-card registration-program-card"><div class="registration-program-visual">${p.poster ? `<img src="${e(p.poster)}" alt="${e(p.title)}">` : icon('book')}<span class="status-badge state-${e(p.registration_state)}">${({open:'ثبت‌نام باز',full:'ظرفیت تکمیل',closed:'بسته',ended:'پایان‌یافته',past:'برگزارشده',informational:'اطلاع‌رسانی',not_started:'هنوز شروع نشده'})[p.registration_state] || p.registration_state}</span></div><div class="registration-program-body"><h2>${e(p.title)}</h2><p class="editor-note">${fa(s.total)} سابقه ثبت‌نام · ${fa(s.action_required)} مورد نیازمند اقدام</p><div class="program-card-metrics"><span>نهایی‌شده <strong>${fa(s.approved)}</strong></span><span>ظرفیت باقی‌مانده <strong>${remaining}</strong></span></div><a class="button button-wide" href="/admin/registrations/programs/${p.id}/">مدیریت ثبت‌نام‌ها <span aria-hidden="true">←</span></a></div></article>`}).join('') || '<div class="management-card management-empty"><h2>برنامه‌ای پیدا نشد</h2><p>برنامه‌ای با این جست‌وجو وجود ندارد.</p></div>'}</div>`,bind(root){root.querySelector('#program-filter')?.addEventListener('submit',event=>{event.preventDefault();const q=new URLSearchParams();const value=new FormData(event.target).get('search')?.toString().trim();if(value)q.set('search',value);go('/admin/registrations/'+(q.size?'?'+q:''));});}};
+}
+
+export async function registrationsList(programId=null) {
   const params=new URLSearchParams(location.search);
+  if(programId) {
+    params.set('program',programId);
+    const canonical=location.pathname+'?'+params;
+    if(location.pathname+location.search!==canonical) history.replaceState({},'',canonical);
+  }
   const [data,programs]=await Promise.all([api('registrations/?'+params),allPrograms()]);
   const program=programs.find(item=>String(item.id)===params.get('program'));
   return {
@@ -81,17 +97,14 @@ export async function registrationsList() {
     html:`<div data-participant-heading>${participantHeading(data,program)}</div>`+
       `<div data-participant-stats>${participantStats(data,program)}</div>`+
       filterBar({placeholder:'کد پیگیری یا اطلاعات هویتی تعریف‌شده در فرم…',filters:[
-        {name:'program',label:'همه برنامه‌ها',options:programs.map(item=>[item.id,item.title])},
+        ...(program ? [] : [{name:'program',label:'همه برنامه‌ها',options:programs.map(item=>[item.id,item.title])}]),
         {name:'registration_group',label:'همه گروه‌ها',options:[['women','خانم‌ها'],['men','آقایان']]},
-        {name:'review_state',label:'همه وضعیت‌های ثبت‌نام',options:[['approved','تأییدشده'],['awaiting_review','در انتظار بررسی'],['needs_correction','نیازمند اصلاح'],['awaiting_receipt','در انتظار رسید'],['rejected','ردشده'],['cancelled','لغوشده']]},
-        {name:'payment_state',label:'همه وضعیت‌های پرداخت',options:[['free','رایگان'],['awaiting_receipt','در انتظار ارسال رسید'],['pending','در انتظار بررسی رسید'],['approved','پرداخت تأییدشده'],['rejected','رسید ردشده']]}
       ]})+`<p data-participant-live class="participant-search-notice" role="status" aria-live="polite" hidden></p><div data-participant-results>${participantResults(data,program)}</div>`,
     bind(root) {
       const filters=root.querySelector('#management-filter');
-      const cardFilters=[null,'awaiting_review','needs_correction','approved','awaiting_receipt'];
-      root.querySelectorAll('.participant-stats article').forEach((card,index)=>{
-        card.setAttribute('role','button'); card.tabIndex=0; card.classList.toggle('is-active',index>0 && new URLSearchParams(location.search).get('review_state')===cardFilters[index]);
-        const apply=()=>{const query=new URLSearchParams(location.search); if(index===0) query.delete('review_state'); else query.set('review_state',cardFilters[index]); query.delete('page'); go(location.pathname+'?'+query);};
+      root.querySelectorAll('[data-stat-card]').forEach(card=>{
+        const stat=card.dataset.statCard;
+        const apply=()=>{const query=new URLSearchParams(location.search); if(stat) query.set('stat',stat); else query.delete('stat'); query.delete('review_state'); query.delete('payment_state'); query.delete('page'); go(location.pathname+(query.size?'?'+query:''));};
         card.addEventListener('click',apply); card.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();apply();}});
       });
       const reviewFilter=filters?.elements.review_state;
@@ -106,7 +119,7 @@ export async function registrationsList() {
       const dateRange=filters?.querySelector('.participant-date-range');
       if(dateRange && !dateRange.closest('details')) { const details=document.createElement('details'); details.className='participant-more-filters'; details.open=Boolean(params.get('date_from')||params.get('date_to')); details.innerHTML='<summary>فیلترهای بیشتر</summary>'; dateRange.replaceWith(details); details.append(dateRange); }
       const reset=filters?.querySelector('.filter-reset');
-      if(reset && program) reset.href='/admin/registrations/?program='+program.id;
+      if(reset && program) reset.href=location.pathname+'?program='+program.id;
       const from=filters?.elements.date_from,to=filters?.elements.date_to;
       filters?.addEventListener('submit',event=>{
         if(from.value && to.value && fromPersianDate(from.value) && fromPersianDate(to.value) && fromPersianDate(from.value)>fromPersianDate(to.value)){event.preventDefault();event.stopImmediatePropagation();to.setCustomValidity('پایان بازه نباید قبل از شروع آن باشد.');to.reportValidity();}
@@ -117,7 +130,7 @@ export async function registrationsList() {
         root.querySelector('[data-participant-heading]').innerHTML=participantHeading(next,selected);
         root.querySelector('[data-participant-stats]').innerHTML=participantStats(next,selected);
         root.querySelector('[data-participant-results]').innerHTML=participantResults(next,selected);
-        if(reset) reset.href=selected ? '/admin/registrations/?program='+selected.id : '/admin/registrations/';
+      if(reset) reset.href=selected ? location.pathname+'?program='+selected.id : '/admin/registrations/';
       });
     }
   };
@@ -150,7 +163,7 @@ export async function registrationDetails(id) {
   const identity=registration.participant_identity || {};
   const displayName=identity.name || 'اطلاعات ثبت‌نام';
   const params=new URLSearchParams(location.search),candidate=params.get('return') || '';
-  const back=/^\/admin\/registrations\/\?(?!.*[\r\n])/.test(candidate) ? candidate : `/admin/registrations/?program=${registration.program}`;
+  const back=/^\/admin\/registrations\/(?:programs\/\d+\/)?\?(?!.*[\r\n])/.test(candidate) ? candidate : `/admin/registrations/programs/${registration.program}/`;
   const hasApproved = registration.payments.some(
     (payment) => payment.status === "approved",
   );

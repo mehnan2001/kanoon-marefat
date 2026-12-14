@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from django.db.models import Count, Sum
+from django.db.models import Count, Sum, Q
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
@@ -15,6 +15,7 @@ from payments.models import Payment
 from payments.serializers import PaymentSerializer
 from programs.models import Program
 from registrations.models import Registration
+from registrations.participant_filters import with_states
 
 
 class OverviewCountsSerializer(serializers.Serializer):
@@ -46,6 +47,49 @@ class OverviewSerializer(serializers.Serializer):
     registration_days = RegistrationDaySerializer(many=True)
     recent_registrations = RecentRegistrationSerializer(many=True)
     pending_payments = PaymentSerializer(many=True)
+
+
+class RegistrationProgramCardSerializer(serializers.ModelSerializer):
+    registration_state = serializers.SerializerMethodField()
+    remaining_capacity = serializers.SerializerMethodField()
+    group_capacities = serializers.SerializerMethodField()
+    class Meta:
+        model = Program
+        fields = ['id','title','poster','starts_at','status','registration_enabled','registration_open','capacity','capacity_mode','registration_state','remaining_capacity','group_capacities']
+    def get_registration_state(self,obj):
+        from programs.serializers import ProgramSerializer
+        return ProgramSerializer(obj,context=self.context).get_registration_state(obj)
+    def get_remaining_capacity(self,obj):
+        from programs.serializers import ProgramSerializer
+        return ProgramSerializer(obj,context=self.context).get_remaining_capacity(obj)
+    def get_group_capacities(self,obj):
+        from programs.capacity import group_capacities
+        return group_capacities(obj) if obj.registration_enabled and obj.capacity_mode=='segmented' else {}
+
+
+class RegistrationProgramsView(PrivateResponseMixin, APIView):
+    permission_classes = [IsAdminUser]
+    def get(self, request):
+        scope=with_states(Registration.objects.all())
+        grouped=scope.values('program_id').annotate(
+            total=Count('pk'), initial=Count('pk',filter=Q(management_stat='initial')),
+            awaiting_payment=Count('pk',filter=Q(management_stat='awaiting_payment')),
+            receipt_review=Count('pk',filter=Q(management_stat='receipt_review')),
+            approved=Count('pk',filter=Q(management_stat='approved')),
+            needs_correction=Count('pk',filter=Q(management_stat='needs_correction')),
+            closed=Count('pk',filter=Q(management_stat='closed')),
+            other=Count('pk',filter=Q(management_stat='other')))
+        stats={row['program_id']:row for row in grouped}
+        programs=Program.objects.all().annotate(active_registration_count=Count('registrations',filter=~Q(registrations__status='cancelled'))).order_by('-created_at','-id')
+        query=request.query_params.get('search','').strip()
+        if query: programs=programs.filter(title__icontains=query)
+        data=[]
+        for program in programs:
+            row=stats.get(program.pk,{'total':0,'initial':0,'awaiting_payment':0,'receipt_review':0,'approved':0,'needs_correction':0,'closed':0,'other':0})
+            row={key:int(value or 0) for key,value in row.items() if key != 'program_id'}
+            row['action_required']=row['initial']+row['receipt_review']+row['needs_correction']+row['other']
+            data.append({'program':RegistrationProgramCardSerializer(program,context={'request':request}).data,'stats':row})
+        return Response({'results':data,'count':len(data)})
 
 
 class ManagementOverviewView(PrivateResponseMixin, APIView):

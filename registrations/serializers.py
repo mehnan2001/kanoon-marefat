@@ -64,6 +64,9 @@ class RegistrationSerializer(serializers.ModelSerializer):
     payment_state=serializers.SerializerMethodField()
     payment_presentation=serializers.SerializerMethodField()
     next_action=serializers.SerializerMethodField()
+    management_stat=serializers.SerializerMethodField()
+    def get_management_stat(self,obj):
+        return getattr(obj,'management_stat',None)
     def get_payment_presentation(self,obj):
         from .participant_filters import management_payment_projection
         return management_payment_projection(obj)
@@ -127,7 +130,7 @@ class RegistrationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Registration
-        fields = ['participant_identity','payment_state','payment_presentation','next_action','notifications','tracking_code','sms_tracking_available','otp_tracking_required','id', 'program', 'program_title', 'full_name', 'phone', 'email', 'answers', 'registration_group',
+        fields = ['participant_identity','payment_state','payment_presentation','next_action','management_stat','notifications','tracking_code','sms_tracking_available','otp_tracking_required','id', 'program', 'program_title', 'full_name', 'phone', 'email', 'answers', 'registration_group',
                   'form_snapshot', 'amount', 'status', 'attachments', 'payments', 'created_at','review_state','public_message','correction_scopes','review_history','eligibility_snapshot','correction_form','initial_approval_deadline','payment_deadline','initial_approved_at','expired_at']
         read_only_fields = fields
 

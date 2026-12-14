@@ -101,7 +101,8 @@ export const paymentStateBadge=state=>{
 export const paymentMethod=r=>{
   const presentation=r?.payment_presentation;
   if(!presentation) return '';
-  return `<small class="payment-method payment-method-${e(presentation.method)}">${e(presentation.method)}</small>`;
+  const labels={free:'رایگان',unpaid:'پرداخت‌نشده',bale:'بله',card:'کارت‌به‌کارت',online:'پرداخت آنلاین'};
+  return `<small class="payment-method payment-method-${e(presentation.method)}">${e(labels[presentation.method] || presentation.method)}</small>`;
 };
 export function registrationRows(registrations,options=null) {
   if(!options) return registrations.map(r=>`<tr><td><a class="table-title" href="/admin/registrations/${r.id}/">${e(r.participant_identity?.name || r.tracking_code)}</a>${r.participant_identity?.mobile ? `<small dir="ltr">${e(r.participant_identity.mobile)}</small>` : ''}</td><td>${e(r.program_title)}</td><td>${badge(reviewStatus(r))}</td><td>${date(r.created_at)}</td><td><a class="table-link" href="/admin/registrations/${r.id}/">جزئیات ←</a></td></tr>`).join('');

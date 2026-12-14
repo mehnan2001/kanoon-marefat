@@ -8,6 +8,9 @@ from django.db.utils import NotSupportedError
 from rest_framework import serializers
 from payments.models import Payment
 from django.db.models.functions import Replace, Coalesce, Cast
+from django.utils import timezone
+
+STAT_KEYS = ('initial', 'awaiting_payment', 'receipt_review', 'approved', 'needs_correction', 'closed')
 
 IDENTITIES={'name','mobile','national_id'}
 NAME_SOURCES={'full_name','first_name','last_name'}
@@ -135,6 +138,7 @@ class ParticipantFilters(serializers.Serializer):
     status=serializers.ChoiceField(choices=['confirmed','awaiting_payment','cancelled'],required=False)
     review_state=serializers.ChoiceField(choices=['approved','awaiting_initial_approval','awaiting_review','needs_correction','rejected','cancelled','awaiting_receipt','expired_initial','expired_payment'],required=False)
     payment_state=serializers.ChoiceField(choices=['free','approved','pending','rejected','awaiting_receipt'],required=False)
+    stat=serializers.ChoiceField(choices=STAT_KEYS,required=False)
     payment_method=serializers.ChoiceField(choices=['bale','card','unpaid'],required=False)
     page_size=serializers.ChoiceField(choices=['10','20','50','100'],required=False)
     date_from=serializers.DateField(required=False)
@@ -148,16 +152,32 @@ class ParticipantFilters(serializers.Serializer):
 
 
 def with_states(queryset):
+    now=timezone.now()
     payments=Payment.objects.filter(registration_id=OuterRef('pk'))
+    approved=payments.filter(status='approved')
+    card_receipt=payments.filter(status='pending',method=Payment.Method.CARD,receipt__gt='')
+    financial_pending=payments.filter(status='pending').filter(Q(method=Payment.Method.ONLINE)|Q(method=Payment.Method.BALE,external_transaction_id__gt='')|Q(method=Payment.Method.BALE,error_code__in=['awaiting_bale_inquiry','inquiry_failed_or_mismatch']))
+    deadline_expired=Q(payment_deadline__isnull=False,payment_deadline__lte=now)
     meaningful_pending=payments.filter(status='pending').filter(
         Q(method=Payment.Method.CARD, receipt__gt='') |
         Q(method=Payment.Method.ONLINE) |
         Q(method=Payment.Method.BALE, external_transaction_id__gt='') |
         Q(method=Payment.Method.BALE, error_code__in=['awaiting_bale_inquiry','inquiry_failed_or_mismatch']))
-    queryset=queryset.annotate(_paid=Exists(payments.filter(status='approved')),
+    queryset=queryset.annotate(_paid=Exists(approved),_card_receipt=Exists(card_receipt),_financial_pending=Exists(financial_pending),
+        _deadline_expired=Case(When(deadline_expired,then=Value(True)),default=Value(False),output_field=models.BooleanField()),
         _pending=Exists(meaningful_pending),
         _rejected=Exists(payments.filter(status='rejected', method=Payment.Method.CARD, receipt__gt='')))
     return queryset.annotate(
+        management_stat=Case(
+            When(review_state__in=['expired_initial','expired_payment'],then=Value('closed')),
+            When(status='cancelled',then=Value('closed')),
+            When(review_state='awaiting_initial_approval',then=Value('initial')),
+            When(review_state='needs_correction',then=Value('needs_correction')),
+            When(status='confirmed',then=Value('approved')),
+            When(_card_receipt=True,then=Value('receipt_review')),
+            When(_deadline_expired=True,then=Value('closed')),
+            When(review_state__in=['','awaiting_receipt','awaiting_review'],_paid=False,_financial_pending=False,then=Value('awaiting_payment')),
+            default=Value('other'),output_field=models.CharField()),
         management_payment_state=Case(When(amount__lte=0,then=Value('free')),When(_paid=True,then=Value('approved')),When(_pending=True,then=Value('pending')),When(_rejected=True,then=Value('rejected')),default=Value('awaiting_receipt'),output_field=models.CharField()),
     management_state=Case(When(review_state__in=['expired_initial','expired_payment'],then=F('review_state')),When(status='cancelled',review_state='rejected',then=Value('rejected')),When(status='cancelled',then=Value('cancelled')),When(review_state__in=['awaiting_initial_approval','needs_correction','awaiting_review','awaiting_receipt'],then=F('review_state')),When(status='confirmed',then=Value('approved')),When(_pending=True,then=Value('awaiting_review')),default=Value('awaiting_receipt'),output_field=models.CharField()))
 
@@ -166,6 +186,7 @@ def filter_participants(queryset,data):
     for key in ['status','registration_group']:
         if key in data: queryset=queryset.filter(**{key:data[key]})
     if 'review_state' in data: queryset=queryset.filter(management_state=data['review_state'])
+    if 'stat' in data: queryset=queryset.filter(management_stat=data['stat'])
     if 'payment_state' in data: queryset=queryset.filter(management_payment_state=data['payment_state'])
     if 'payment_method' in data:
         method=data['payment_method']
@@ -194,9 +215,20 @@ def filter_participants(queryset,data):
 
 
 def participant_summary(scope):
-    return scope.aggregate(total=Count('pk'),approved=Count('pk',filter=Q(management_state='approved')),
-        awaiting_review=Count('pk',filter=Q(management_state='awaiting_review')),needs_correction=Count('pk',filter=Q(management_state='needs_correction')),
-        awaiting_payment=Count('pk',distinct=True,filter=Q(amount__gt=0) & ~Q(payments__status='approved') & ~Q(status='cancelled') & ~Q(review_state__in=['rejected','awaiting_initial_approval','needs_correction','expired_initial','expired_payment'])))
+    result=scope.aggregate(total=Count('pk'),approved=Count('pk',filter=Q(management_stat='approved')),
+        initial=Count('pk',filter=Q(management_stat='initial')),
+        awaiting_payment_stat=Count('pk',filter=Q(management_stat='awaiting_payment')),
+        receipt_review=Count('pk',filter=Q(management_stat='receipt_review')),
+        awaiting_review=Count('pk',filter=Q(management_state='awaiting_review')),needs_correction=Count('pk',filter=Q(management_stat='needs_correction')),
+        awaiting_payment=Count('pk',filter=Q(management_stat='awaiting_payment')),
+        closed=Count('pk',filter=Q(management_stat='closed')))
+    result['awaiting_initial_approval']=result['initial']
+    result['capacity_groups']={row['registration_group'] or 'shared': {
+        'active': row['active'], 'approved': row['approved'], 'temporary': max(0,row['active']-row['approved'])}
+        for row in scope.values('registration_group').annotate(
+            active=Count('pk',filter=~Q(status='cancelled')),
+            approved=Count('pk',filter=Q(management_stat='approved')))}
+    return result
 
 
 def management_payment_projection(registration):

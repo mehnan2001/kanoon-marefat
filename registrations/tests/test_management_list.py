@@ -133,7 +133,9 @@ class ParticipantManagementTests(MediaAPITestCase):
         Registration.objects.create(program=self.other,amount=0,status='confirmed')
         result=self.query(search='no-match')
         self.assertEqual(result.data['count'],0)
-        self.assertEqual(result.data['summary'],{'total':3,'approved':1,'awaiting_review':1,'needs_correction':1,'awaiting_payment':1})
+        summary=result.data['summary']
+        self.assertEqual({key:summary[key] for key in ['total','approved','awaiting_review','needs_correction','awaiting_payment']},{'total':3,'approved':1,'awaiting_review':1,'needs_correction':1,'awaiting_payment':1})
+        self.assertEqual({key:summary[key] for key in ['initial','receipt_review','closed']},{'initial':0,'receipt_review':0,'closed':0})
         self.assertEqual(self.query(review_state='approved',payment_state='free').data['count'],1)
 
     def test_pagination_keeps_all_parameters_and_stable_identity_columns(self):
