@@ -16,6 +16,7 @@ import {
   registrationsList,
   registrationPrograms,
   registrationDetails,
+  adminRegistrationCreate,
   paymentsList,
   paymentDetails,
   paymentSettings,
@@ -146,6 +147,8 @@ async function render() {
       result = new URLSearchParams(location.search).has('program') ? await registrationsList() : await registrationPrograms();
     else if ((match = path.match(/^\/admin\/registrations\/programs\/(\d+)\/$/)))
       result = await registrationsList(match[1]);
+    else if ((match = path.match(/^\/admin\/registrations\/programs\/(\d+)\/new\/$/)))
+      result = await adminRegistrationCreate(match[1]);
     else if (
       (match = path.match(/^\/admin\/registrations\/([0-9a-f-]{36})\/$/))
     )
