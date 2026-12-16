@@ -27,7 +27,10 @@ def lock_program(pk):
 
 
 def group_capacities(program):
-    active=program.registrations.exclude(status='cancelled')
+    # Expired reservations have released their slot.  Keep the historical
+    # registration row, but do not count it as an effective reservation.
+    active=program.registrations.exclude(status='cancelled').exclude(
+        review_state__in=['expired_initial', 'expired_payment'])
     counts=({key:getattr(program,key+'_count') for key in GROUPS}
             if all(hasattr(program,key+'_count') for key in GROUPS)
             else active.aggregate(**{key:Count('pk',filter=Q(registration_group=key)) for key in GROUPS}))
@@ -65,7 +68,8 @@ def resolve_group(program, requested,exclude_registration=None):
     if selected not in allowed:
         raise ValidationError({'registration_group':'یک گروه مجاز ثبت‌نام را انتخاب کنید.'})
     limit=getattr(program,selected+'_capacity')
-    active=program.registrations.exclude(status='cancelled')
+    active=program.registrations.exclude(status='cancelled').exclude(
+        review_state__in=['expired_initial', 'expired_payment'])
     if exclude_registration: active=active.exclude(pk=exclude_registration)
     if limit is None or active.filter(registration_group=selected).count()>=limit:
         raise ValidationError({'registration_group':'ظرفیت گروه انتخاب‌شده تکمیل شده است.'})

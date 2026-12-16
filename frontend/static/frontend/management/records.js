@@ -1,5 +1,5 @@
 import { bindParticipantSearch } from './participant-search.js';
-import { DISPLAY_KINDS,contentBlock } from '../form-renderer.js';
+import { DISPLAY_KINDS,contentBlock,formHTML,bindForm } from '../form-renderer.js';
 import { decisionHTML, bindDecision } from './registration-review.js';
 import { reviewStatus } from '../registration-review.js';
 import {
@@ -32,7 +32,7 @@ import { showError, busy, normalizeDigits } from "../ui.js";
 import { toPersianDate, fromPersianDate } from '../persian-date.js';
 
 function participantHeading(data,program) {
-  return pageTitle(program ? `شرکت‌کنندگان ${program.title}` : 'ثبت‌نام‌های کانون',`${fa(data.count)} نتیجه مطابق جست‌وجو و فیلترهای فعلی`,program ? `<a class="button button-outline button-small" href="/admin/registrations/">بازگشت به فهرست برنامه‌ها</a><a class="button button-outline button-small" href="/admin/programs/${program.id}/edit/">مدیریت برنامه</a>` : '');
+  return pageTitle(program ? `شرکت‌کنندگان ${program.title}` : 'ثبت‌نام‌های کانون',`${fa(data.count)} نتیجه مطابق جست‌وجو و فیلترهای فعلی`,program ? `<a class="button button-outline button-small" href="/admin/registrations/">بازگشت به فهرست برنامه‌ها</a><a class="button button-outline button-small" href="/admin/registrations/programs/${program.id}/new/">ثبت‌نام جدید</a><a class="button button-outline button-small" href="/admin/programs/${program.id}/edit/">مدیریت برنامه</a>` : '');
 }
 function participantStatsLegacy(data,program) {
   const stats=data.summary || {};
@@ -136,6 +136,19 @@ export async function registrationsList(programId=null) {
   };
 }
 
+export async function adminRegistrationCreate(programId) {
+  const programs = await allPrograms();
+  const program = programs.find(item => String(item.id) === String(programId));
+  if (!program) throw new Error('برنامه پیدا نشد.');
+  const statePanel = `<section class="management-card admin-registration-options"><h2>وضعیت ثبت‌نام</h2><div class="form-field"><label for="manager-state">وضعیت نهایی</label><select id="manager-state" name="manager_state"><option value="initial">در انتظار بررسی اولیه</option><option value="awaiting_payment">در انتظار پرداخت</option>${Number(program.price)>0 ? '<option value="paid">پرداخت دریافت شده</option>' : ''}<option value="exempt">معاف از پرداخت</option></select></div><div class="form-field" data-manager-exemption hidden><label for="exemption-reason">دلیل معافیت</label><textarea id="exemption-reason" name="exemption_reason" rows="3" maxlength="2000"></textarea></div><div data-manager-payment hidden><div class="form-grid"><div class="form-field"><label for="payment-amount">مبلغ واقعی دریافت‌شده</label><input id="payment-amount" name="payment_amount" type="number" min="1" step="1" value="${e(program.price)}"></div><div class="form-field"><label for="payment-reference">شماره پیگیری بانکی</label><input id="payment-reference" name="payment_reference" maxlength="100"></div><div class="form-field"><label for="payment-paid-at">تاریخ و زمان پرداخت</label><input id="payment-paid-at" name="payment_paid_at" type="datetime-local"></div><div class="form-field full"><label for="payment-receipt">تصویر رسید (اختیاری)</label><input id="payment-receipt" name="payment_receipt" type="file" accept="image/*,.pdf"></div><div class="form-field full"><label for="payment-note">توضیحات مدیر</label><textarea id="payment-note" name="payment_note" rows="3" maxlength="2000"></textarea></div></div></div></section>`;
+  return {title:'ثبت‌نام جدید مدیر',html:pageTitle('ثبت‌نام جدید مدیر',program.title,`<a class="button button-outline" href="/admin/registrations/programs/${program.id}/">بازگشت</a>`)+`<div class="management-card"><div class="notice">این فرم فقط برای مدیران مجاز است و بدون OTP ثبت می‌شود. اعتبارسنجی ظرفیت، سن، گروه و فیلدهای فرم همچنان سمت سرور انجام می‌شود.</div>${statePanel}<div class="admin-registration-form">${formHTML(program)}</div></div>`,bind(root){
+    const form=root.querySelector('#registration-form'), state=root.querySelector('#manager-state'), exemption=root.querySelector('[data-manager-exemption]'), payment=root.querySelector('[data-manager-payment]');
+    const update=()=>{const value=state.value; exemption.hidden=value!=='exempt'; payment.hidden=value!=='paid';}; state.addEventListener('change',update); update();
+    const cleanup=bindForm(form,program,{onSubmit:async payload=>{payload.set('manager_state',state.value); if(state.value==='exempt') payload.set('exemption_reason',root.querySelector('#exemption-reason').value); if(state.value==='paid'){for(const name of ['payment_amount','payment_reference','payment_paid_at','payment_note']){const field=root.querySelector(`[name="${name}"]`);if(field?.value)payload.set(name,field.value);} const file=root.querySelector('#payment-receipt')?.files[0];if(file)payload.set('payment_receipt',file);} const result=await api('registrations/admin-create/',{method:'POST',data:payload}); toast('ثبت‌نام مدیر با موفقیت ایجاد شد.'); go(`/admin/registrations/${result.id}/`,true);}});
+    return ()=>{cleanup?.();state.removeEventListener('change',update);};
+  }};
+}
+
 function answerValue(field, registration) {
   const value = registration.answers[field.key];
   if (field.kind === 'date' && value) {
@@ -218,14 +231,43 @@ export async function registrationDetails(id) {
         const card=document.createElement('section'); card.className='management-card deadline-card';
         const expired=['expired_initial','expired_payment'].includes(registration.review_state);
         card.innerHTML=expired
-          ? `<h2>وضعیت انقضا</h2><p class="notice notice-warning">${registration.review_state==='expired_initial' ? 'مهلت تأیید اولیه مدیر به پایان رسیده است.' : 'مهلت ارسال رسید پرداخت به پایان رسیده است.'}</p><p class="editor-note">ظرفیت این ثبت‌نام آزاد شده است.</p>`
+          ? `<h2>وضعیت انقضا</h2><p class="notice notice-warning">${registration.review_state==='expired_initial' ? 'مهلت تأیید اولیه مدیر به پایان رسیده است.' : 'مهلت ارسال رسید پرداخت به پایان رسیده است.'}</p><p class="editor-note">مهلت قبلی: ${registration.payment_deadline ? date(registration.payment_deadline) : '—'}<br>ظرفیت این ثبت‌نام آزاد شده است؛ ظرفیت فعلی برنامه در فهرست برنامه نمایش داده می‌شود.</p><div class="editor-actions"><button class="button" type="button" data-revive>احیا و تمدید مهلت</button><button class="button button-outline" type="button" data-manual-payment>ثبت پرداخت دستی</button></div>`
           : `<h2>مهلت ارسال رسید</h2><p class="deadline-remaining" data-deadline="${e(deadline)}"></p><p class="editor-note">پایان مهلت: ${date(deadline)}</p>`;
         root.querySelector('.management-editor-grid > :first-child')?.prepend(card);
+        card.querySelector('[data-revive]')?.addEventListener('click', async (event) => {
+          const reason = window.prompt('دلیل احیا را وارد کنید:');
+          if (!reason) return;
+          const hours = Number(window.prompt('مهلت جدید به ساعت:', '24'));
+          if (!Number.isFinite(hours) || hours <= 0) return toast('مهلت واردشده معتبر نیست.');
+          event.currentTarget.disabled = true;
+          try { await api(`registrations/${id}/revive/`, {method:'POST', data:{hours, reason}}); toast('ثبت‌نام احیا شد.'); go(location.pathname, true); }
+          catch (error) { toast(error.message); event.currentTarget.disabled = false; }
+        });
+        card.querySelector('[data-manual-payment]')?.addEventListener('click', async (event) => {
+          const note = window.prompt('توضیح پرداخت دستی:');
+          if (note === null) return;
+          if (!window.confirm('پرداخت دستی ثبت و ثبت‌نام نهایی شود؟')) return;
+          event.currentTarget.disabled = true;
+          try { await api(`registrations/${id}/manual-payment/`, {method:'POST', data:{amount:registration.amount, method:'card', note}}); toast('پرداخت دستی ثبت شد.'); go(location.pathname, true); }
+          catch (error) { toast(error.message); event.currentTarget.disabled = false; }
+        });
         if(!expired) {
           const target=new Date(deadline).getTime(), output=card.querySelector('.deadline-remaining');
           const update=()=>{ const remaining=Math.max(0,target-Date.now()); const total=Math.floor(remaining/1000); output.textContent=remaining ? `زمان باقی‌مانده: ${fa(Math.floor(total/86400))} روز و ${fa(Math.floor(total%86400/3600))} ساعت و ${fa(Math.floor(total%3600/60))} دقیقه` : 'مهلت به پایان رسیده است؛ وضعیت را تازه‌سازی کنید.'; };
           update(); const timer=setInterval(update,1000); root.addEventListener('management:destroy',()=>clearInterval(timer),{once:true});
         }
+      }
+      if(registration.status==='awaiting_payment' && Number(registration.amount)>0 && !registration.payments.some(payment=>payment.status==='approved')) {
+        const manual=document.createElement('section'); manual.className='management-card manual-payment-card';
+        manual.innerHTML=`<h2>ثبت پرداخت دستی و تأیید نهایی</h2><p class="editor-note">مدیر می‌تواند دریافت وجه را بدون انتظار برای ارسال رسید توسط کاربر ثبت کند. این عملیات پرداخت کارت‌به‌کارت دستی ایجاد می‌کند و استعلام بله یا درگاه انجام نمی‌دهد.</p><form data-manual-payment-form><div class="form-grid"><div class="form-field"><label>مبلغ واقعی دریافت‌شده</label><input name="amount" type="number" min="1" step="1" value="${e(registration.amount)}" required></div><div class="form-field"><label>تاریخ پرداخت</label><input name="paid_at" type="datetime-local"></div><div class="form-field"><label>شماره پیگیری بانکی</label><input name="reference" maxlength="100"></div><div class="form-field full"><label>تصویر رسید (اختیاری)</label><input name="receipt" type="file" accept="image/*,.pdf"></div><div class="form-field full"><label>توضیحات مدیر</label><textarea name="note" rows="3" maxlength="2000"></textarea></div></div><div class="form-error" data-manual-error hidden role="alert"></div><button class="button" type="submit">ثبت پرداخت دستی و تأیید نهایی</button></form></section>`;
+        root.querySelector('.management-editor-grid > :first-child')?.prepend(manual);
+        manual.querySelector('form').addEventListener('submit',async event=>{
+          event.preventDefault(); const form=event.currentTarget, button=form.querySelector('button[type=submit]');
+          if(!await confirmAction('تأیید پرداخت دستی',`ثبت مبلغ ${money(registration.amount)} و نهایی‌کردن ثبت‌نام ${registration.full_name || registration.tracking_code}؟`,{label:'ثبت و نهایی‌سازی'})) return;
+          button.disabled=true; form.setAttribute('aria-busy','true');
+          try { const data=new FormData(form); await api(`registrations/${id}/manual-payment/`,{method:'POST',data}); toast('پرداخت دستی ثبت و ثبت‌نام نهایی شد.'); go(location.pathname,true); }
+          catch(error) { const target=form.querySelector('[data-manual-error]'); target.hidden=false; target.textContent=error.message; button.disabled=false; form.removeAttribute('aria-busy'); }
+        });
       }
       bindDownloads(root, download);
       root

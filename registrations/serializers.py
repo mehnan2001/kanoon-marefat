@@ -20,6 +20,44 @@ class RegistrationCreateSerializer(serializers.Serializer):
     answers = serializers.JSONField(default=dict)
 
     def to_internal_value(self, data):
+        if not isinstance(data, Mapping):
+            return super().to_internal_value(data)
+        try:
+            program = self.fields['program'].run_validation(data.get('program', serializers.empty))
+        except serializers.ValidationError as exc:
+            raise serializers.ValidationError({'program': exc.detail}) from exc
+        if not program.legacy_identity_fields:
+            from copy import copy
+            data = copy(data)
+            for key in ['full_name', 'phone', 'email']:
+                data.pop(key, None)
+        return super().to_internal_value(data)
+
+    def validate(self, attrs):
+        if attrs['program'].legacy_identity_fields:
+            errors = {key: 'این فیلد اجباری است.' for key in ['full_name', 'phone'] if not attrs.get(key)}
+            if errors:
+                raise serializers.ValidationError(errors)
+        return attrs
+
+    def create(self, validated_data):
+        program = validated_data.pop('program')
+        request = self.context['request']
+        return services.register(user=request.user, program_id=program.pk, uploads=request.FILES, **validated_data)
+
+
+class AdminRegistrationCreateSerializer(RegistrationCreateSerializer):
+    program = serializers.PrimaryKeyRelatedField(queryset=Program.objects.all())
+    manager_state = serializers.ChoiceField(choices=['initial', 'awaiting_payment', 'paid', 'exempt'], default='initial')
+    exemption_reason = serializers.CharField(required=False, allow_blank=True, max_length=2000)
+    payment_amount = serializers.DecimalField(max_digits=12, decimal_places=0, required=False)
+    payment_method = serializers.ChoiceField(choices=[('card', 'کارت‌به‌کارت')], required=False)
+    payment_paid_at = serializers.DateTimeField(required=False)
+    payment_reference = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    payment_note = serializers.CharField(required=False, allow_blank=True, max_length=2000)
+    payment_receipt = serializers.FileField(required=False, allow_null=True)
+
+    def to_internal_value(self, data):
         if not isinstance(data,Mapping):
             return super().to_internal_value(data)
         try:
@@ -161,6 +199,20 @@ class DecisionSerializer(serializers.Serializer):
     public_message=serializers.CharField(required=False,allow_blank=True,max_length=2000)
     internal_note=serializers.CharField(required=False,allow_blank=True,max_length=2000)
     scopes=serializers.ListField(child=serializers.ChoiceField(choices=['receipt','answers','group']),required=False)
+
+
+class RevivalSerializer(serializers.Serializer):
+    hours = serializers.IntegerField(min_value=1, max_value=720, default=24)
+    reason = serializers.CharField(max_length=2000)
+
+
+class ManualPaymentSerializer(serializers.Serializer):
+    amount = serializers.DecimalField(max_digits=12, decimal_places=0)
+    method = serializers.ChoiceField(choices=[('card', 'کارت‌به‌کارت')], default='card')
+    paid_at = serializers.DateTimeField(required=False)
+    reference = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    receipt = serializers.FileField(required=False, allow_null=True)
+    note = serializers.CharField(required=False, allow_blank=True, max_length=2000)
 
 
 class CorrectionSerializer(serializers.Serializer):

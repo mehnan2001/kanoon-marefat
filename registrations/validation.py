@@ -11,7 +11,7 @@ from programs.models import FormField
 from programs.form_schema import DISPLAY_KINDS, LIMITS
 
 
-def validate_answers(fields, answers, uploads):
+def validate_answers(fields, answers, uploads, *, skip_acceptance=False):
     if not isinstance(answers, dict):
         raise ValidationError({'answers': 'پاسخ‌ها باید یک شیء JSON باشند.'})
     allowed = {field.key for field in fields if field.kind not in DISPLAY_KINDS}
@@ -69,7 +69,7 @@ def validate_answers(fields, answers, uploads):
                 if type(value) is not bool:
                     raise ValueError('فقط true یا false مجاز است.')
             elif kind == FormField.Kind.ACCEPTANCE:
-                if type(value) is not bool or (field.required and value is not True):
+                if type(value) is not bool or (field.required and value is not True and not skip_acceptance):
                     raise ValueError('برای ادامه باید قوانین را بپذیرید.')
             elif kind == FormField.Kind.DATE:
                 if getattr(field,'system_role','')=='birth_date':

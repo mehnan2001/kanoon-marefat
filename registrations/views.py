@@ -15,7 +15,7 @@ from programs.serializers import AgeCheckSerializer, AgeCheckResultSerializer
 
 from .models import Registration
 from .permissions import check_registration_access
-from .serializers import RegistrationSerializer, RegistrationCreateSerializer, RegistrationCreatedSerializer, DecisionSerializer, CorrectionSerializer
+from .serializers import RegistrationSerializer, RegistrationCreateSerializer, RegistrationCreatedSerializer, AdminRegistrationCreateSerializer, DecisionSerializer, CorrectionSerializer, RevivalSerializer, ManualPaymentSerializer
 from .services import cancel
 from .serializers import OTPRequestSerializer, OTPRequestedSerializer, OTPVerifySerializer, OTPVerifiedSerializer, OTPResendSerializer, PublicTrackingRequestSerializer, PublicTrackingStatusSerializer
 
@@ -192,6 +192,54 @@ class RegistrationViewSet(PrivateResponseMixin, mixins.ListModelMixin, mixins.Cr
         return Response(RegistrationCreatedSerializer(registration, context=self.get_serializer_context()).data,
                         status=status.HTTP_201_CREATED)
 
+    @extend_schema(request=AdminRegistrationCreateSerializer, responses={201: RegistrationSerializer})
+    @action(detail=False, methods=['post'], permission_classes=[IsAdminUser], url_path='admin-create')
+    def admin_create(self, request):
+        serializer = AdminRegistrationCreateSerializer(data=request.data, context=self.get_serializer_context())
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        state = data.pop('manager_state'); exemption = data.pop('exemption_reason', '').strip()
+        payment_data = {
+            'amount': data.pop('payment_amount', None),
+            'method': data.pop('payment_method', 'card'),
+            'paid_at': data.pop('payment_paid_at', None),
+            'reference': data.pop('payment_reference', ''),
+            'note': data.pop('payment_note', ''),
+            'receipt': data.pop('payment_receipt', None),
+        }
+        from .services import register, record_manual_payment
+        from .review import event
+        from django.db import transaction
+        if state == 'exempt' and not exemption:
+            raise serializers.ValidationError({'exemption_reason': 'دلیل معافیت الزامی است.'})
+        # Keep an explicitly supplied revision: the service must reject a
+        # genuinely stale manager form.  If it is absent, register() resolves
+        # the current revision for this privileged path.
+        program = data.pop('program')
+        if program.price <= 0 and state in {'paid', 'awaiting_payment'}:
+            raise serializers.ValidationError({'manager_state': 'برای برنامه رایگان وضعیت مالی انتخاب نکنید.'})
+        uploads = request.FILES
+        registration = register(user=request.user, program_id=program.pk, uploads=uploads, admin_mode=True, **data)
+        if state == 'initial':
+            if registration.amount > 0:
+                registration.review_state = 'awaiting_initial_approval' if program.requires_initial_approval else 'awaiting_receipt'
+                registration.status = Registration.Status.AWAITING_PAYMENT
+                registration.save(update_fields=['review_state','status','updated_at'])
+        elif state == 'awaiting_payment':
+            registration.review_state = 'awaiting_receipt'; registration.status = Registration.Status.AWAITING_PAYMENT
+            registration.save(update_fields=['review_state','status','updated_at'])
+        elif state == 'exempt':
+            registration.status = Registration.Status.CONFIRMED; registration.review_state = 'approved'; registration.payment_deadline = None
+            event(registration, 'admin_exempt', request.user, reason=exemption, amount=str(registration.amount))
+            registration.save(update_fields=['status','review_state','payment_deadline','review_history','updated_at'])
+        elif state == 'paid':
+            record_manual_payment(registration_id=registration.pk, actor=request.user,
+                                  amount=payment_data['amount'] or registration.amount,
+                                  method=payment_data['method'], paid_at=payment_data['paid_at'],
+                                  reference=payment_data['reference'], receipt=payment_data['receipt'],
+                                  note=payment_data['note'] or 'ثبت‌نام مستقیم مدیر')
+        return Response(self.get_serializer(registration).data, status=status.HTTP_201_CREATED)
+
     @extend_schema(request=DecisionSerializer,responses=RegistrationSerializer)
     @action(detail=True,methods=['post'],permission_classes=[IsAdminUser])
     def decision(self,request,pk=None):
@@ -200,6 +248,25 @@ class RegistrationViewSet(PrivateResponseMixin, mixins.ListModelMixin, mixins.Cr
         serializer=DecisionSerializer(data=request.data); serializer.is_valid(raise_exception=True)
         registration=decide(registration_id=self.get_object().pk,actor=request.user,**serializer.validated_data)
         return Response(self.get_serializer(registration).data)
+
+    @extend_schema(request=RevivalSerializer, responses=RegistrationSerializer)
+    @action(detail=True, methods=['post'], permission_classes=[IsAdminUser], url_path='revive')
+    def revive(self, request, pk=None):
+        from .serializers import RevivalSerializer
+        from .services import revive_expired
+        serializer = RevivalSerializer(data=request.data); serializer.is_valid(raise_exception=True)
+        registration = revive_expired(registration_id=self.get_object().pk, actor=request.user, **serializer.validated_data)
+        return Response(self.get_serializer(registration).data)
+
+    @extend_schema(request=ManualPaymentSerializer, responses=RegistrationSerializer)
+    @action(detail=True, methods=['post'], permission_classes=[IsAdminUser], url_path='manual-payment')
+    def manual_payment(self, request, pk=None):
+        from .serializers import ManualPaymentSerializer
+        from .services import record_manual_payment
+        serializer = ManualPaymentSerializer(data=request.data); serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data); data['receipt'] = request.FILES.get('receipt')
+        record_manual_payment(registration_id=self.get_object().pk, actor=request.user, **data)
+        return Response(self.get_serializer(self.get_object()).data)
 
     @extend_schema(request=CorrectionSerializer,responses=RegistrationSerializer)
     @action(detail=True,methods=['post'])
